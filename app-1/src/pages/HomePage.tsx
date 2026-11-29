@@ -110,6 +110,9 @@ export const HomePage = () => {
         <SiteHeroMedia
           alt="Загородный отель АЛСМА"
           className="absolute inset-0 size-full object-cover"
+          mobileSource={
+            typeof hero?.mobileImage === "string" ? hero.mobileImage : undefined
+          }
           poster={
             typeof hero?.posterUrl === "string" ? hero.posterUrl : undefined
           }

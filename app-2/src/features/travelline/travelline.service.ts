@@ -12,6 +12,7 @@ import {
 
 export type TravelLineConfiguration = {
   enabled: boolean;
+  salesPaused?: boolean;
   clientId?: string;
   clientSecret?: string;
   propertyId?: string;

@@ -80,6 +80,7 @@ const RootLayout = () => {
     select: (state) => state.location.pathname,
   });
   useEffect(() => {
+    if (pathname === "/new-year") return;
     document.title =
       documentTitles[pathname] ??
       (pathname.startsWith("/admin") ? "Админ-панель АЛСМА" : "АЛСМА");

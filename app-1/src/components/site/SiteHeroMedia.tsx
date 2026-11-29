@@ -20,12 +20,14 @@ export const SiteHeroMedia = ({
   alt = "",
   className,
   poster,
+  mobileSource,
   source,
   srcSet,
 }: {
   readonly alt?: string;
   readonly className: string;
   readonly poster?: string;
+  readonly mobileSource?: string;
   readonly source: string;
   readonly srcSet?: string;
 }) => {
@@ -44,13 +46,21 @@ export const SiteHeroMedia = ({
       src={resolvedSource}
     />
   ) : (
-    <img
-      alt={alt}
-      className={className}
-      fetchPriority="high"
-      src={resolvedSource}
-      srcSet={srcSet}
-      sizes={srcSet ? "100vw" : undefined}
-    />
+    <picture>
+      {mobileSource && (
+        <source
+          media="(max-width: 639px)"
+          srcSet={resolveMediaUrl(mobileSource)}
+        />
+      )}
+      <img
+        alt={alt}
+        className={className}
+        fetchPriority="high"
+        src={resolvedSource}
+        srcSet={srcSet}
+        sizes={srcSet ? "100vw" : undefined}
+      />
+    </picture>
   );
 };

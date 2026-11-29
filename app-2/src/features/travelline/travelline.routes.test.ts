@@ -63,6 +63,7 @@ test("webhook authentication, guest isolation and module redirect are enforced a
     assert.deepEqual(config, {
       enabled: false,
       checkoutReady: false,
+      salesPaused: false,
       provider: "travelline",
     });
   } finally {
@@ -96,14 +97,16 @@ test("enabled HTTP routes enforce webhook keys, admin roles, ownership confirmat
       },
     },
   } as unknown as Database;
-  const service = createTravelLineService({
+  const configuration = {
     enabled: true,
+    salesPaused: false,
     clientId: "test",
     clientSecret: "test",
     propertyId: "21062",
     bookingUrl: "https://booking.example/reserve",
     webhookSecret: "s".repeat(32),
-  });
+  };
+  const service = createTravelLineService(configuration);
   const sync = {
     acceptEvents: async () => {
       accepted++;
@@ -190,6 +193,19 @@ test("enabled HTTP routes enforce webhook keys, admin roles, ownership confirmat
         .status,
       400,
     );
+    configuration.salesPaused = true;
+    assert.deepEqual(await (await fetch(`${base}/config`)).json(), {
+      enabled: true,
+      checkoutReady: false,
+      salesPaused: true,
+      provider: "travelline",
+    });
+    const dates = "?checkIn=2026-12-01&checkOut=2026-12-03&adults=2";
+    for (const path of ["/checkout", "/offers"]) {
+      const blocked = await fetch(base + path + dates, { redirect: "manual" });
+      assert.equal(blocked.status, 503);
+      assert.equal(blocked.headers.get("location"), null);
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve, reject) =>

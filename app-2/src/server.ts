@@ -117,13 +117,14 @@ const start = async (): Promise<void> => {
   let stopContentPlanPublishing: () => void = () => undefined;
   attachVoiceAgentRealtime(server, {
     apiKey: config.openaiApiKey,
-    availability: config.travelLine.enabled
-      ? createTravelLineService(config.travelLine)
-      : undefined,
+    availability:
+      config.travelLine.enabled && !config.travelLine.salesPaused
+        ? createTravelLineService(config.travelLine)
+        : undefined,
     database,
     eptera: {
       apiKey: config.epteraApiKey,
-      enabled: config.epteraEnabled,
+      enabled: !config.travelLine.salesPaused && config.epteraEnabled,
       hotelId: config.epteraHotelId,
     },
     logger,

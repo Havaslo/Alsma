@@ -42,6 +42,7 @@ const environmentSchema = z
       .enum(["development", "production", "test"])
       .default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    BOOKING_SALES_PAUSED: z.stringbool().default(true),
     TRAVELLINE_ENABLED: z.stringbool().default(false),
     TRAVELLINE_CLIENT_ID: optionalTrimmedEnvironmentValue,
     TRAVELLINE_CLIENT_SECRET: optionalTrimmedEnvironmentValue,
@@ -255,6 +256,7 @@ export const readConfig = (
         : undefined,
     ),
     travelLine: {
+      salesPaused: parsed.BOOKING_SALES_PAUSED,
       enabled: parsed.TRAVELLINE_ENABLED,
       clientId: parsed.TRAVELLINE_CLIENT_ID,
       clientSecret: parsed.TRAVELLINE_CLIENT_SECRET,
