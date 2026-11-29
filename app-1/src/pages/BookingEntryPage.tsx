@@ -173,7 +173,9 @@ const TravelLineForm = ({
   );
 };
 
-export const BookingEntryPage = () => {
+export const BookingEntryPage = ({
+  legacy = false,
+}: { legacy?: boolean } = {}) => {
   const query = useTravelLineConfig();
   if (query.isPending)
     return (
@@ -199,6 +201,28 @@ export const BookingEntryPage = () => {
         </div>
       </main>
     );
+  if (query.data.salesPaused)
+    return (
+      <main className="min-h-screen bg-page text-page-foreground">
+        <SiteHeader light staticPosition transparentAtTop={false} />
+        <section className="mx-auto max-w-3xl px-5 py-12">
+          <h1 className="font-heading text-3xl font-semibold">
+            Бронирование проживания
+          </h1>
+          <p className="mt-4">
+            Онлайн-бронирование временно недоступно. Наличие номеров и стоимость
+            можно уточнить в отделе бронирования.
+          </p>
+          <a
+            className="mt-5 inline-block font-semibold text-brand underline"
+            href="tel:+79867255777"
+          >
+            +7 (986) 725-57-77
+          </a>
+        </section>
+      </main>
+    );
+  if (legacy) return <BookingPage />;
   if (query.data.enabled && query.data.checkoutReady && canEmbedTravelLine()) {
     return (
       <main className="min-h-screen bg-page text-page-foreground">

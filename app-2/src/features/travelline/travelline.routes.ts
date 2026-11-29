@@ -52,8 +52,11 @@ export const createTravelLineRouter = (
   router.get("/config", (_request, response) =>
     response.json({
       enabled: service.enabled,
+      salesPaused: Boolean(service.configuration.salesPaused),
       checkoutReady:
-        service.enabled && Boolean(service.configuration.bookingUrl),
+        service.enabled &&
+        !service.configuration.salesPaused &&
+        Boolean(service.configuration.bookingUrl),
       provider: "travelline",
     }),
   );
@@ -61,6 +64,12 @@ export const createTravelLineRouter = (
     "/offers",
     validateRequest({ query: offersQuerySchema }),
     async (_request, response) => {
+      if (service.configuration.salesPaused)
+        throw new HttpError(
+          503,
+          "BOOKING_SALES_PAUSED",
+          "Онлайн-бронирование временно недоступно.",
+        );
       const input = response.locals.input.query;
       if (input.children !== input.childAges.length)
         throw new HttpError(
@@ -75,7 +84,7 @@ export const createTravelLineRouter = (
     "/checkout",
     validateRequest({ query: offersQuerySchema }),
     async (_request, response) => {
-      if (!service.enabled)
+      if (!service.enabled || service.configuration.salesPaused)
         throw new HttpError(
           503,
           "TRAVELLINE_DISABLED",

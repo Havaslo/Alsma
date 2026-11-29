@@ -25,6 +25,7 @@ import { Route as FaqRouteImport } from './routes/faq'
 import { Route as HardwareProceduresRouteImport } from './routes/hardware-procedures'
 import { Route as HouseRulesRouteImport } from './routes/house-rules'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as NewYearRouteImport } from './routes/new-year'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as OfferRouteImport } from './routes/offer'
 import { Route as OffersRouteImport } from './routes/offers'
@@ -146,6 +147,11 @@ const HouseRulesRoute = HouseRulesRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewYearRoute = NewYearRouteImport.update({
+  id: '/new-year',
+  path: '/new-year',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewsRoute = NewsRouteImport.update({
@@ -386,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/hardware-procedures': typeof HardwareProceduresRoute
   '/house-rules': typeof HouseRulesRoute
   '/login': typeof LoginRoute
+  '/new-year': typeof NewYearRoute
   '/news': typeof NewsRoute
   '/offer': typeof OfferRoute
   '/offers': typeof OffersRoute
@@ -446,6 +453,7 @@ export interface FileRoutesByTo {
   '/hardware-procedures': typeof HardwareProceduresRoute
   '/house-rules': typeof HouseRulesRoute
   '/login': typeof LoginRoute
+  '/new-year': typeof NewYearRoute
   '/news': typeof NewsRoute
   '/offer': typeof OfferRoute
   '/offers': typeof OffersRoute
@@ -507,6 +515,7 @@ export interface FileRoutesById {
   '/hardware-procedures': typeof HardwareProceduresRoute
   '/house-rules': typeof HouseRulesRoute
   '/login': typeof LoginRoute
+  '/new-year': typeof NewYearRoute
   '/news': typeof NewsRoute
   '/offer': typeof OfferRoute
   '/offers': typeof OffersRoute
@@ -569,6 +578,7 @@ export interface FileRouteTypes {
     | '/hardware-procedures'
     | '/house-rules'
     | '/login'
+    | '/new-year'
     | '/news'
     | '/offer'
     | '/offers'
@@ -629,6 +639,7 @@ export interface FileRouteTypes {
     | '/hardware-procedures'
     | '/house-rules'
     | '/login'
+    | '/new-year'
     | '/news'
     | '/offer'
     | '/offers'
@@ -689,6 +700,7 @@ export interface FileRouteTypes {
     | '/hardware-procedures'
     | '/house-rules'
     | '/login'
+    | '/new-year'
     | '/news'
     | '/offer'
     | '/offers'
@@ -750,6 +762,7 @@ export interface RootRouteChildren {
   HardwareProceduresRoute: typeof HardwareProceduresRoute
   HouseRulesRoute: typeof HouseRulesRoute
   LoginRoute: typeof LoginRoute
+  NewYearRoute: typeof NewYearRoute
   NewsRoute: typeof NewsRoute
   OfferRoute: typeof OfferRoute
   OffersRoute: typeof OffersRoute
@@ -904,6 +917,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/new-year': {
+      id: '/new-year'
+      path: '/new-year'
+      fullPath: '/new-year'
+      preLoaderRoute: typeof NewYearRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/news': {
@@ -1243,6 +1263,7 @@ const rootRouteChildren: RootRouteChildren = {
   HardwareProceduresRoute: HardwareProceduresRoute,
   HouseRulesRoute: HouseRulesRoute,
   LoginRoute: LoginRoute,
+  NewYearRoute: NewYearRoute,
   NewsRoute: NewsRoute,
   OfferRoute: OfferRoute,
   OffersRoute: OffersRoute,

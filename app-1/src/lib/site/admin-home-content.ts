@@ -11,6 +11,8 @@ export type HomeHeroFormValues = {
   mediaName: string;
   mediaType: "image" | "video";
   mediaUrl: string;
+  mobileImage: string;
+  mobileImageName: string;
   posterName: string;
   posterUrl: string;
   title: string;
@@ -100,6 +102,9 @@ export const getHeroDefaults = (
     mediaName: typeof hero?.mediaName === "string" ? hero.mediaName : "",
     mediaType: videoMedia ? "video" : "image",
     mediaUrl,
+    mobileImage: typeof hero?.mobileImage === "string" ? hero.mobileImage : "",
+    mobileImageName:
+      typeof hero?.mobileImageName === "string" ? hero.mobileImageName : "",
     posterName: typeof hero?.posterName === "string" ? hero.posterName : "",
     posterUrl: typeof hero?.posterUrl === "string" ? hero.posterUrl : "",
     title:

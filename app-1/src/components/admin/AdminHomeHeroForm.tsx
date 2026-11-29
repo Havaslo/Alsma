@@ -33,6 +33,11 @@ export const AdminHomeHeroForm = ({
     name: ["mediaType", "mediaUrl", "mediaName", "posterUrl", "posterName"],
   });
 
+  const [mobileImage, mobileImageName] = useWatch({
+    control: form.control,
+    name: ["mobileImage", "mobileImageName"],
+  });
+
   return (
     <Form
       className="rounded-3xl border border-line bg-brand-foreground p-5 shadow-sm sm:p-6"
@@ -45,6 +50,8 @@ export const AdminHomeHeroForm = ({
             mediaName: values.mediaName,
             mediaType: values.mediaType,
             mediaUrl: values.mediaUrl,
+            mobileImage: values.mobileImage,
+            mobileImageName: values.mobileImageName,
             posterName: values.posterName,
             posterUrl: values.posterUrl,
             title: values.title,
@@ -127,6 +134,30 @@ export const AdminHomeHeroForm = ({
         }}
       />
 
+      {mediaType === "image" && (
+        <div className="space-y-3 rounded-2xl border border-line bg-page/40 p-4">
+          <TextField
+            label="URL мобильной обложки"
+            {...form.register("mobileImage")}
+          />
+          <MediaUploadField
+            accept="image/*"
+            currentName={mobileImageName}
+            currentUrl={mobileImage}
+            label="Загрузить мобильную обложку"
+            onUploaded={(asset) => {
+              form.setValue("mobileImage", asset.url, { shouldDirty: true });
+              form.setValue("mobileImageName", asset.fileName, {
+                shouldDirty: true,
+              });
+            }}
+          />
+          <p className="text-sm text-muted-ui-foreground">
+            Подойдёт вертикальное фото без надписей. Если поле пустое, на
+            телефоне используется основная обложка.
+          </p>
+        </div>
+      )}
       {mediaType === "video" && (
         <div className="space-y-4 rounded-2xl border border-line bg-page/40 p-4">
           <TextField

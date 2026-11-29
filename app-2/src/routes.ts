@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { type RequestHandler, Router } from "express";
 import type { Logger } from "pino";
 
 import { createAdminAuthRouter } from "./features/admin-auth/admin-auth.routes.js";
@@ -209,6 +209,7 @@ export const createApiRouter = ({
     eptera,
     yookassa,
   );
+  const salesPaused = Boolean(travelLineService.configuration.salesPaused);
   const agentBooking = travelLineService.enabled
     ? {
         ...booking,
@@ -222,8 +223,9 @@ export const createApiRouter = ({
     apiKey: openaiApiKey,
     baseUrl: openaiBaseUrl,
     bookingUrl: "",
-    epteraEnabled: epteraEnabled || travelLineService.enabled,
-    travelLine: travelLineService.enabled ? travelLineService : undefined,
+    epteraEnabled: !salesPaused && (epteraEnabled || travelLineService.enabled),
+    travelLine:
+      !salesPaused && travelLineService.enabled ? travelLineService : undefined,
     travelLineSiteBookingUrl: "https://alsma.ru/booking",
     chat,
     database,
@@ -299,6 +301,21 @@ export const createApiRouter = ({
         ),
     ),
   );
+  if (salesPaused) {
+    const salesUnavailable: RequestHandler = (_request, response) => {
+      response
+        .status(503)
+        .json({
+          code: "BOOKING_SALES_PAUSED",
+          message: "Онлайн-бронирование временно недоступно.",
+        });
+    };
+    router.get(
+      ["/booking/offers", "/booking/calendar-prices"],
+      salesUnavailable,
+    );
+    router.post("/booking/reservations", salesUnavailable);
+  }
   router.use(
     "/booking",
     createBookingRouter(agentBooking, yookassa, logger, database),
@@ -382,7 +399,7 @@ export const createApiRouter = ({
       openaiBaseUrl,
       {
         apiKey: epteraApiKey,
-        enabled: epteraEnabled,
+        enabled: !salesPaused && epteraEnabled,
         hotelId: epteraHotelId,
       },
       {
@@ -393,7 +410,7 @@ export const createApiRouter = ({
       voiceConfigurationSecret,
       logger,
       managedStorage,
-      travelLineService.enabled ? travelLineService : undefined,
+      !salesPaused && travelLineService.enabled ? travelLineService : undefined,
     ),
   );
   return router;

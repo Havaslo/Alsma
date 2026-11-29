@@ -3,12 +3,14 @@ import { useState } from "react";
 import { AdminHomeBannersForm } from "@/components/admin/AdminHomeBannersForm";
 import { AdminHomeHeroForm } from "@/components/admin/AdminHomeHeroForm";
 import { AdminHomeReviewsForm } from "@/components/admin/AdminHomeReviewsForm";
+import { AdminNewYearForm } from "@/components/admin/AdminNewYearForm";
 import { Loader } from "@/components/ui/Loader";
 import { cn } from "@/lib/cn";
 import { useAdminSiteContent } from "@/lib/site/useSiteContent";
 
 const tabs = [
   { id: "hero", label: "Hero" },
+  { id: "new-year", label: "Новогодняя страница" },
   { id: "reviews", label: "Отзывы" },
   { id: "popup-banners", label: "Рекламный баннер" },
 ] as const;
@@ -62,6 +64,7 @@ export const AdminHomeEditor = () => {
       </nav>
 
       {tab === "hero" && <AdminHomeHeroForm items={content.data?.items} />}
+      {tab === "new-year" && <AdminNewYearForm items={content.data?.items} />}
       {tab === "reviews" && (
         <AdminHomeReviewsForm items={content.data?.items} />
       )}
