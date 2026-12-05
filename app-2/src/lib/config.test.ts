@@ -10,6 +10,26 @@ const baseEnvironment: NodeJS.ProcessEnv = {
   DATABASE_URL: "postgresql://user:password@localhost:5432/alsma",
 };
 
+test("booking sales run after launch unless explicitly paused", () => {
+  for (const NODE_ENV of ["development", "production"] as const) {
+    const environment = { ...baseEnvironment, NODE_ENV };
+    assert.equal(readConfig(environment).travelLine.salesPaused, false);
+    assert.equal(
+      readConfig({ ...environment, BOOKING_SALES_PAUSED: "true" }).travelLine
+        .salesPaused,
+      true,
+    );
+    assert.equal(
+      readConfig({ ...environment, BOOKING_SALES_PAUSED: "false" }).travelLine
+        .salesPaused,
+      false,
+    );
+    // Removing the temporary sales pause must not configure the provider.
+    assert.equal(readConfig(environment).travelLine.enabled, false);
+    assert.equal(readConfig(environment).travelLine.bookingUrl, undefined);
+  }
+});
+
 test("development allows the exact Amazi preview host", () => {
   const config = readConfig({
     ...baseEnvironment,

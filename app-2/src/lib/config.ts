@@ -42,7 +42,7 @@ const environmentSchema = z
       .enum(["development", "production", "test"])
       .default("development"),
     PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
-    BOOKING_SALES_PAUSED: z.stringbool().default(true),
+    BOOKING_SALES_PAUSED: z.stringbool().default(false),
     TRAVELLINE_ENABLED: z.stringbool().default(false),
     TRAVELLINE_CLIENT_ID: optionalTrimmedEnvironmentValue,
     TRAVELLINE_CLIENT_SECRET: optionalTrimmedEnvironmentValue,
