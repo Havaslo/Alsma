@@ -15,6 +15,13 @@ const toneClasses: Record<
   teal: { fill: "bg-dashboard-teal", text: "text-dashboard-teal" },
 };
 
+// A single-point series (for example "day" period) has no step between points,
+// so dividing by length - 1 produced NaN coordinates and broke the SVG path.
+const xAt = (index: number, count: number, left: number, right: number) =>
+  count <= 1
+    ? (left + right) / 2
+    : left + (index * (right - left)) / (count - 1);
+
 const buildChartPoints = (
   values: readonly number[],
   maximum: number,
@@ -23,9 +30,10 @@ const buildChartPoints = (
   const left = 52;
   const top = 18;
   const bottom = 220;
+  const safeMaximum = maximum > 0 ? maximum : 1;
   return values.map((value, index) => ({
-    x: left + (index * (right - left)) / (values.length - 1),
-    y: bottom - (value / maximum) * (bottom - top),
+    x: xAt(index, values.length, left, right),
+    y: bottom - (value / safeMaximum) * (bottom - top),
   }));
 };
 
@@ -92,7 +100,7 @@ const AreaChart = ({
           );
         })}
         {labels.map((label, index) => {
-          const x = 52 + (index * (chartRight - 52)) / (labels.length - 1);
+          const x = xAt(index, labels.length, 52, chartRight);
           return (
             <g className="text-line" key={label}>
               <line
@@ -253,7 +261,8 @@ const ColumnChart = ({ values }: { readonly values: readonly number[] }) => {
     { label: "Вечер", tone: "pink" as const, value: values[3] },
     { label: "Поздно", tone: "teal" as const, value: values[4] },
   ];
-  const maximum = Math.max(...values) * 1.08;
+  // Without data Math.max(...values) is 0 and every bar height becomes NaN%.
+  const maximum = Math.max(1, ...values) * 1.08;
 
   return (
     <div className="mt-6 grid h-64 grid-cols-5 items-end gap-4 rounded-2xl border border-line px-6 pt-8 pb-4">

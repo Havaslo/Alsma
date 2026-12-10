@@ -30,6 +30,16 @@ const addDays = (value: string, days: number) => {
   return serializeDashboardDate(date);
 };
 
+// Switching the period must stay on a date with data. Using the end of the
+// current range opened "day" on the future Sunday of the current week, where
+// every block is empty.
+const resolveAnchorDate = (selection: DashboardPeriodSelection) => {
+  const today = serializeDashboardDate(new Date());
+  if (today >= selection.start && today <= selection.end) return today;
+  if (selection.end < today) return selection.end;
+  return today;
+};
+
 export const AdminDashboardPeriodFilter = ({
   onChange,
   selection,
@@ -77,7 +87,7 @@ export const AdminDashboardPeriodFilter = ({
       setDraft(custom);
       onChange(custom);
     } else {
-      const next = selectionFromDate(period, selection.end);
+      const next = selectionFromDate(period, resolveAnchorDate(selection));
       setDraft(next);
       onChange(next);
     }

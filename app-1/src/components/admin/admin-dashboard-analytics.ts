@@ -23,13 +23,6 @@ export type DashboardAnalyticsSnapshot = {
   readonly revenueMaximum: number;
 };
 
-export const initialDashboardPeriod: DashboardPeriodSelection = {
-  end: "2026-06-17",
-  focus: "2026-06-17",
-  period: "day",
-  start: "2026-06-17",
-};
-
 export const parseDashboardDate = (value: string) =>
   new Date(`${value}T12:00:00`);
 
@@ -71,6 +64,11 @@ export const selectionFromDate = (
     ),
   };
 };
+
+// The dashboard must open on the current period, not on a fixed date from the
+// past: a hard-coded date made every block look empty and the charts fail.
+export const initialDashboardPeriod: DashboardPeriodSelection =
+  selectionFromDate("week", serializeDashboardDate(new Date()));
 
 export const getDashboardPeriodLabel = (
   selection: DashboardPeriodSelection,

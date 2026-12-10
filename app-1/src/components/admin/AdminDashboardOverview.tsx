@@ -137,6 +137,19 @@ export const AdminDashboardOverview = () => {
             <AdminDashboardCharts snapshot={analytics} />
             <AdminDashboardDetails snapshot={analytics} />
           </>
+        ) : analyticsQuery.isError ? (
+          <div className="mt-6 rounded-3xl border border-line bg-brand-foreground p-5">
+            <p className="text-muted-ui-foreground">
+              Не удалось загрузить статистику за выбранный период.
+            </p>
+            <button
+              className="mt-4 inline-flex rounded-2xl bg-brand px-4 py-3 text-sm font-semibold text-brand-foreground"
+              onClick={() => void analyticsQuery.refetch()}
+              type="button"
+            >
+              Повторить
+            </button>
+          </div>
         ) : (
           <p className="mt-6 rounded-3xl border border-line bg-brand-foreground p-5 text-muted-ui-foreground">
             Загружаем реальные данные за выбранный период…
