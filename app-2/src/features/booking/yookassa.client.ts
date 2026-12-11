@@ -3,6 +3,18 @@ import { HttpError } from "../../lib/http/http-error.js";
 const YOOKASSA_BASE_URL = "https://api.yookassa.ru/v3";
 const REQUEST_TIMEOUT_MS = 15_000;
 
+// YooKassa receipt contacts require a country code and digits only. Keep the
+// guest's original formatting in the booking; normalize only the API payload.
+const receiptPhone = (value: string): string | undefined => {
+  const digits = value.replace(/\D/gu, "");
+  const normalized = /^8\d{10}$/u.test(digits)
+    ? `7${digits.slice(1)}`
+    : /^\d{10}$/u.test(digits)
+      ? `7${digits}`
+      : digits;
+  return /^[1-9]\d{6,14}$/u.test(normalized) ? normalized : undefined;
+};
+
 type YooKassaOptions = {
   readonly shopId?: string;
   readonly secretKey?: string;
@@ -186,7 +198,9 @@ export const createYooKassaClient = ({
                   ? { full_name: input.customer.fullName }
                   : {}),
                 email: input.customer.email,
-                phone: input.customer.phone,
+                ...(receiptPhone(input.customer.phone)
+                  ? { phone: receiptPhone(input.customer.phone) }
+                  : {}),
               },
               items: (
                 input.receiptItems ?? [
