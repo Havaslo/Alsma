@@ -15,13 +15,19 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml prisma.config.ts ./
-COPY prisma ./prisma
+COPY . /source
 
-RUN corepack enable \
-  && pnpm install --frozen-lockfile
+RUN set -eu; \
+  if [ -f /source/app-2/package.json ]; then \
+    cp -a /source/app-2/. /app/; \
+  else \
+    cp -a /source/. /app/; \
+  fi; \
+  rm -rf /source /app/node_modules /app/dist; \
+  rm -f /app/.env /app/.env.* /app/AMAZI_ENV_GENERATED.env; \
+  corepack enable; \
+  pnpm install --frozen-lockfile
 
-COPY . .
 
 ARG AMAZI_BUILD_REVISION=local
 

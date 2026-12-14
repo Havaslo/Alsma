@@ -1,6 +1,7 @@
 import { createReadStream } from "node:fs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { request as createProxyRequest, createServer } from "node:http";
+import { request as createSecureProxyRequest } from "node:https";
 import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,8 +25,8 @@ const backendProxyTarget =
   process.env.BACKEND_PROXY_TARGET?.trim() || persistedBackendTarget.trim();
 const backendUrl = backendProxyTarget ? new URL(backendProxyTarget) : null;
 
-if (backendUrl && backendUrl.protocol !== "http:") {
-  throw new Error("BACKEND_PROXY_TARGET must use the http protocol.");
+if (backendUrl && !["http:", "https:"].includes(backendUrl.protocol)) {
+  throw new Error("BACKEND_PROXY_TARGET must use HTTP or HTTPS.");
 }
 
 if (!configuredPort || !Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -79,7 +80,11 @@ const proxyApiRequest = (request, response, requestUrl) => {
     ? requestUrl.pathname
     : `/api${requestUrl.pathname}`;
   const target = new URL(backendPath + requestUrl.search, backendUrl);
-  const proxyRequest = createProxyRequest(
+  const sendProxyRequest =
+    backendUrl.protocol === "https:"
+      ? createSecureProxyRequest
+      : createProxyRequest;
+  const proxyRequest = sendProxyRequest(
     target,
     {
       headers: {

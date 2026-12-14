@@ -15,18 +15,25 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY . /source
 
-RUN corepack enable \
-  && pnpm install --frozen-lockfile
+RUN set -eu; \
+  if [ -f /source/app-1/package.json ]; then \
+    cp -a /source/app-1/. /app/; \
+  else \
+    cp -a /source/. /app/; \
+  fi; \
+  rm -rf /source /app/node_modules /app/dist; \
+  rm -f /app/.env /app/.env.* /app/AMAZI_ENV_GENERATED.env; \
+  corepack enable; \
+  pnpm install --frozen-lockfile
 
-COPY . .
 
 ARG AMAZI_BUILD_REVISION=local
 
 RUN --mount=type=secret,id=application_environment,required=false \
   set -eu; \
-  : > .backend-proxy-target; \
+  cp backend-proxy-target .backend-proxy-target; \
   if [ -f /run/secrets/application_environment ]; then \
     cp /run/secrets/application_environment .env.production.local; \
   fi; \
@@ -51,7 +58,7 @@ WORKDIR /app
 
 COPY --from=build --chown=65532:65532 /app/dist ./dist
 COPY --from=build --chown=65532:65532 /app/.backend-proxy-target ./backend-proxy-target
-COPY --chown=65532:65532 production-server.mjs ./server.mjs
+COPY --from=build --chown=65532:65532 /app/production-server.mjs ./server.mjs
 
 USER 65532:65532
 
