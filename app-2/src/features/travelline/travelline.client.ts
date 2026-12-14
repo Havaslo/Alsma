@@ -188,11 +188,36 @@ export const createTravelLineClient = (options: TravelLineOptions) => {
       if (session?.token === token) session = undefined;
       return request(path, schema, false);
     }
-    if (!response.ok)
-      throw failure(
+    if (!response.ok) {
+      const error = failure(
         `TRAVELLINE_HTTP_${response.status}`,
         response.status === 429 ? 503 : 502,
       );
+      const parsed = z
+        .object({
+          errors: z
+            .array(
+              z.object({
+                code: z
+                  .union([z.string(), z.number()])
+                  .transform(String)
+                  .pipe(z.string().regex(/^\d{1,8}$/u)),
+              }),
+            )
+            .max(10),
+        })
+        .safeParse(await response.json().catch(() => null));
+      // Only numeric provider error identifiers are safe to expose. Never include
+      // provider messages, request URLs, profile details, credentials or response bodies.
+      throw new HttpError(
+        error.status,
+        error.code,
+        error.message,
+        parsed.success
+          ? { providerErrorCodes: parsed.data.errors.map((item) => item.code) }
+          : undefined,
+      );
+    }
     const result = schema.safeParse(await response.json().catch(() => null));
     if (!result.success) throw failure("TRAVELLINE_RESPONSE_INVALID");
     return result.data;

@@ -37,6 +37,7 @@ const harness = () => {
   let ownerEmail = " GUEST@example.com ";
   let reads = 0;
   let failOwner = false;
+  let failCards = false;
   let enabled = true;
   const calls: unknown[] = [];
   const tx = {
@@ -110,11 +111,25 @@ const harness = () => {
       },
       getBooking: async () => {
         reads++;
-        return raw;
+        return {
+          ...raw,
+          guaranteeInfo: {
+            ...raw.guaranteeInfo,
+            loyalty: {
+              cards: [
+                {
+                  loyaltySystemId: "TLStatusLevel",
+                  cardNumber: "booking-card",
+                },
+              ],
+            },
+          },
+        };
       },
-      getLoyaltyCards: async () => [
-        { programId: "loyalty-1", cardNumber: "123456" },
-      ],
+      getLoyaltyCards: async () => {
+        if (failCards) throw new Error("cards unavailable");
+        return [{ programId: "loyalty-1", cardNumber: "123456" }];
+      },
     },
   } as unknown as TravelLineService;
   const create = () =>
@@ -138,6 +153,9 @@ const harness = () => {
     },
     setBooking: (value: Record<string, unknown>) => {
       booking = value;
+    },
+    failCards: () => {
+      failCards = true;
     },
     fail: () => {
       failOwner = true;
@@ -172,7 +190,7 @@ test("verified booker imports automatically and receives actual cards, never a m
   const status = await account.status("guest-1");
   assert.equal(status.loyalty.status, "available");
   assert.deepEqual(status.loyalty.cards, [
-    { programId: "loyalty-1", cardNumber: "123456" },
+    { programId: "loyalty-1", cardNumber: "123456", source: "pms" },
   ]);
   assert.equal("balance" in status.loyalty, false);
   assert.equal(
@@ -244,4 +262,20 @@ test("PMS opt-in defaults off and no provider data is read", async () => {
   assert.equal(account.enabled, false);
   assert.equal(h.calls.length, 0);
   assert.equal(h.reads(), 0);
+});
+
+test("loyalty profile failure does not block bookings and labels a card from an owned reservation", async () => {
+  const h = harness();
+  h.failCards();
+  const account = h.create();
+  await account.discover();
+  assert.equal(h.booking()?.userId, "guest-1");
+  const status = await account.status("guest-1");
+  assert.deepEqual(status.loyalty.cards, [
+    {
+      programId: "TLStatusLevel",
+      cardNumber: "booking-card",
+      source: "booking",
+    },
+  ]);
 });

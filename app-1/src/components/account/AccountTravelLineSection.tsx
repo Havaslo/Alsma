@@ -14,7 +14,11 @@ type TravelLineAccount = {
   emailVerified: boolean;
   loyalty: {
     status: "available" | "unavailable";
-    cards: Array<{ programId: string | null; cardNumber: string }>;
+    cards: Array<{
+      programId: string | null;
+      cardNumber: string;
+      source?: "pms" | "booking";
+    }>;
     syncedAt: string | null;
   };
 };
@@ -94,7 +98,10 @@ export const AccountTravelLineSection = ({
                   key={`${card.programId}:${card.cardNumber}`}
                   className="rounded-2xl bg-page p-4"
                 >
-                  Карта TravelLine: {card.cardNumber}
+                  {card.source === "booking"
+                    ? "Карта, указанная при бронировании"
+                    : "Карта TravelLine"}
+                  : {card.cardNumber}
                 </li>
               ))}
             </ul>

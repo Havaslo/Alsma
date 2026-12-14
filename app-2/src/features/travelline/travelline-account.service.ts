@@ -23,12 +23,46 @@ const stateSchema = z.object({
   startedAt: z.string(),
 });
 const cardCacheSchema = z.object({
+  source: z.enum(["pms", "booking"]).default("pms"),
   emailHash: z.string(),
   syncedAt: z.string(),
   cards: z.array(
     z.object({ programId: z.string().nullable(), cardNumber: z.string() }),
   ),
 });
+
+export const travelLineBookingCards = (raw: unknown) => {
+  const parsed = z
+    .object({
+      guaranteeInfo: z
+        .object({
+          loyalty: z
+            .object({
+              cards: z.array(
+                z.object({
+                  loyaltySystemId: z.string().nullish(),
+                  cardNumber: z.string().min(1).max(100).nullish(),
+                }),
+              ),
+            })
+            .nullish(),
+        })
+        .nullish(),
+    })
+    .safeParse(raw);
+  return parsed.success
+    ? (parsed.data.guaranteeInfo?.loyalty?.cards ?? []).flatMap((card) =>
+        card.cardNumber
+          ? [
+              {
+                programId: card.loyaltySystemId ?? null,
+                cardNumber: card.cardNumber,
+              },
+            ]
+          : [],
+      )
+    : [];
+};
 
 // Match the booker from PMS, never occupants, names, browser events or supplied contact details.
 export const travelLineOwnerEmails = (
@@ -140,9 +174,8 @@ export const createTravelLineAccountService = (
       if (requestedUserId) throw unavailable();
       return;
     }
-    const snapshot = travelLineBookingSnapshot(
-      await service.client.getBooking(number),
-    );
+    const rawBooking = await service.client.getBooking(number);
+    const snapshot = travelLineBookingSnapshot(rawBooking);
     const result = await database.client
       .$transaction(async (tx) => {
         // Recheck identity in the transaction; never move a manually linked booking to another account.
@@ -200,11 +233,25 @@ export const createTravelLineAccountService = (
           `${cardsPrefix}${identity.userId}.${emailHash(owner.pmsPersonId)}`,
           {
             emailHash: emailHash(identity.email),
+            source: "pms",
             syncedAt: new Date().toISOString(),
             cards,
           },
         );
       } catch {
+        // A card applied to an owned reservation is evidence about that booking,
+        // not a claim about the guest's current tier, balance or card validity.
+        const cards = travelLineBookingCards(rawBooking);
+        if (cards.length)
+          await save(
+            `${cardsPrefix}${identity.userId}.booking.${emailHash(number)}`,
+            {
+              emailHash: emailHash(identity.email),
+              source: "booking",
+              syncedAt: new Date().toISOString(),
+              cards,
+            },
+          );
         logger.warn(
           { code: "TRAVELLINE_LOYALTY_REFRESH_FAILED" },
           "TravelLine loyalty refresh deferred",
@@ -387,9 +434,12 @@ export const createTravelLineAccountService = (
       } catch (error) {
         return {
           enabled,
+          pmsAvailable: stage === "loyalty-cards" ? true : null,
+          loyaltyApiAvailable: false,
           stage,
           code:
             error instanceof HttpError ? error.code : "TRAVELLINE_CHECK_FAILED",
+          details: error instanceof HttpError ? error.details : undefined,
         };
       }
     },
@@ -430,7 +480,9 @@ export const createTravelLineAccountService = (
       const cards = [
         ...new Map(
           fresh
-            .flatMap((x) => x.cards)
+            .flatMap((x) =>
+              x.cards.map((card) => ({ ...card, source: x.source })),
+            )
             .map((card) => [`${card.programId}:${card.cardNumber}`, card]),
         ).values(),
       ];
