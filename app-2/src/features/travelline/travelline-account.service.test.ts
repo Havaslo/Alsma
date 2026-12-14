@@ -38,6 +38,7 @@ const harness = () => {
   let reads = 0;
   let failOwner = false;
   let failCards = false;
+  let mixedProfiles = false;
   let enabled = true;
   const calls: unknown[] = [];
   const tx = {
@@ -50,6 +51,7 @@ const harness = () => {
       findFirst: async () => (verified ? { id: "otp-1" } : null),
     },
     guestBooking: {
+      count: async () => (booking ? 1 : 0),
       findUnique: async () => booking,
       create: async ({ data }: { data: Record<string, unknown> }) => {
         booking = { id: "booking-1", ...data };
@@ -57,6 +59,8 @@ const harness = () => {
       },
     },
     appSetting: {
+      count: async () =>
+        [...settings.keys()].filter((key) => key.includes(".index.")).length,
       findUnique: async ({ where }: { where: { key: string } }) =>
         settings.get(where.key) ?? null,
       findMany: async ({
@@ -103,11 +107,19 @@ const harness = () => {
     client: {
       listBookings: async (input: unknown) => {
         calls.push(input);
-        return { bookingSummaries: [{ number }], hasMoreData: false };
+        return {
+          bookingSummaries: mixedProfiles
+            ? [{ number }, { number: "second" }]
+            : [{ number }],
+          hasMoreData: false,
+        };
       },
-      getReservationOwner: async () => {
+      getReservationOwner: async (requestedNumber: string) => {
         if (failOwner) throw new Error("provider failed");
-        return { pmsPersonId: "person-1", emails: [{ address: ownerEmail }] };
+        return {
+          pmsPersonId: requestedNumber === "second" ? "person-2" : "person-1",
+          emails: [{ address: ownerEmail }],
+        };
       },
       getBooking: async () => {
         reads++;
@@ -126,8 +138,9 @@ const harness = () => {
           },
         };
       },
-      getLoyaltyCards: async () => {
-        if (failCards) throw new Error("cards unavailable");
+      getLoyaltyCards: async (personId: string) => {
+        if (failCards || (mixedProfiles && personId === "person-1"))
+          throw new Error("cards unavailable");
         return [{ programId: "loyalty-1", cardNumber: "123456" }];
       },
     },
@@ -153,6 +166,9 @@ const harness = () => {
     },
     setBooking: (value: Record<string, unknown>) => {
       booking = value;
+    },
+    mixedProfiles: () => {
+      mixedProfiles = true;
     },
     failCards: () => {
       failCards = true;
@@ -278,4 +294,28 @@ test("loyalty profile failure does not block bookings and labels a card from an 
       source: "booking",
     },
   ]);
+});
+
+test("connection check continues past a broken loyalty profile instead of reporting the whole API down", async () => {
+  const h = harness();
+  h.mixedProfiles();
+  const result = await h.create().checkConnection();
+  assert.equal(result.pmsAvailable, true);
+  assert.equal(result.loyaltyApiAvailable, true);
+  assert.equal(result.profilesChecked, 2);
+  assert.equal(result.profileFailures?.length, 1);
+  assert.equal(result.linkedBookings, 0);
+});
+
+test("failed sample profiles do not establish that the loyalty API is globally unavailable", async () => {
+  const h = harness();
+  h.failCards();
+  const result = await h.create().checkConnection();
+  assert.equal(result.pmsAvailable, true);
+  assert.equal(result.loyaltyApiAvailable, null);
+  assert.equal(result.profileFailures?.length, 1);
+  assert.equal(
+    (await h.create().status("guest-1")).nativeAccountUrl,
+    "https://guest.travelline.ru/guest-account/21062/auth",
+  );
 });

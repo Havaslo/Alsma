@@ -394,14 +394,37 @@ export const createTravelLineAccountService = (
     enabled,
     discover,
     syncUserBookings,
-    checkConnection: async () => {
+    checkConnection: async (): Promise<{
+      enabled: boolean;
+      pmsAvailable: boolean | null;
+      loyaltyApiAvailable: boolean | null;
+      indexedBookings?: number;
+      linkedBookings?: number;
+      profilesChecked?: number;
+      profileFailures?: Array<{ code: string; details?: unknown }>;
+      stage?: string;
+      code?: string;
+      details?: unknown;
+    }> => {
       if (!enabled || !service.client)
         return {
           enabled: false,
           pmsAvailable: false,
           loyaltyApiAvailable: false,
         };
+      const [indexedBookings, linkedBookings] = await Promise.all([
+        database.client.appSetting.count({
+          where: { key: { startsWith: indexPrefix } },
+        }),
+        database.client.guestBooking.count({
+          where: { provider: "travelline", providerPropertyId: propertyId },
+        }),
+      ]);
+      const audit = { indexedBookings, linkedBookings };
       let stage = "booking-list";
+      let pmsAvailable: true | null = null;
+      const checkedProfiles = new Set<string>();
+      const profileFailures: Array<{ code: string; details?: unknown }> = [];
       try {
         const page = await service.client.listBookings({
           count: 5,
@@ -415,12 +438,31 @@ export const createTravelLineAccountService = (
             const owner = await service.client.getReservationOwner(
               summary.number,
             );
-            if (owner?.pmsPersonId) {
+            pmsAvailable = true;
+            if (owner?.pmsPersonId && !checkedProfiles.has(owner.pmsPersonId)) {
+              checkedProfiles.add(owner.pmsPersonId);
               stage = "loyalty-cards";
-              await service.client.getLoyaltyCards(owner.pmsPersonId);
-              return { enabled, pmsAvailable: true, loyaltyApiAvailable: true };
+              try {
+                await service.client.getLoyaltyCards(owner.pmsPersonId);
+                return {
+                  enabled,
+                  ...audit,
+                  pmsAvailable,
+                  loyaltyApiAvailable: true,
+                  profilesChecked: checkedProfiles.size,
+                  profileFailures,
+                };
+              } catch (error) {
+                profileFailures.push({
+                  code:
+                    error instanceof HttpError
+                      ? error.code
+                      : "TRAVELLINE_PROFILE_UNAVAILABLE",
+                  details:
+                    error instanceof HttpError ? error.details : undefined,
+                });
+              }
             }
-            return { enabled, pmsAvailable: true, loyaltyApiAvailable: null };
           } catch (error) {
             if (
               error instanceof HttpError &&
@@ -430,12 +472,20 @@ export const createTravelLineAccountService = (
             throw error;
           }
         }
-        return { enabled, pmsAvailable: null, loyaltyApiAvailable: null };
+        return {
+          enabled,
+          ...audit,
+          pmsAvailable,
+          loyaltyApiAvailable: null,
+          profilesChecked: checkedProfiles.size,
+          profileFailures,
+        };
       } catch (error) {
         return {
           enabled,
-          pmsAvailable: stage === "loyalty-cards" ? true : null,
-          loyaltyApiAvailable: false,
+          ...audit,
+          pmsAvailable,
+          loyaltyApiAvailable: null,
           stage,
           code:
             error instanceof HttpError ? error.code : "TRAVELLINE_CHECK_FAILED",
@@ -488,6 +538,10 @@ export const createTravelLineAccountService = (
       ];
       return {
         enabled,
+        nativeAccountUrl:
+          service.enabled && /^\d+$/u.test(propertyId)
+            ? `https://guest.travelline.ru/guest-account/${propertyId}/auth`
+            : null,
         emailVerified: Boolean(email),
         loyalty: {
           status: fresh.length ? "available" : "unavailable",

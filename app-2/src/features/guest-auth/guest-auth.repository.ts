@@ -79,6 +79,51 @@ export const createGuestAuthRepository = (database: Database) => ({
       where: { id: verificationId },
       data: { userId },
     }),
+  restoreLegacyVerification: async (input: {
+    userId: string;
+    email: string;
+    sessionPhone: string;
+    sessionCreatedAt: Date;
+  }) => {
+    const email = input.email.trim().toLowerCase();
+    // Historical email-login sessions carry this technical phone. A phone-based
+    // session or an edited profile email must not be used as evidence.
+    if (
+      input.sessionPhone !== `email:${email}` ||
+      !Number.isFinite(input.sessionCreatedAt.getTime())
+    )
+      return;
+    const existing = await database.client.guestEmailVerification.findFirst({
+      where: {
+        userId: input.userId,
+        email: { equals: email, mode: "insensitive" },
+        consumedAt: { not: null },
+        sentAt: { not: null },
+      },
+      select: { id: true },
+    });
+    if (existing) return;
+    const users = await database.client.guestUser.findMany({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: { id: true },
+      take: 2,
+    });
+    if (users.length !== 1 || users[0]?.id !== input.userId) return;
+    // Only the successfully consumed OTP adjacent to this issued session is
+    // eligible. Never reuse arbitrary old email proofs or another user's proof.
+    await database.client.guestEmailVerification.updateMany({
+      where: {
+        userId: null,
+        email: { equals: email, mode: "insensitive" },
+        sentAt: { not: null },
+        consumedAt: {
+          gte: new Date(input.sessionCreatedAt.getTime() - 60_000),
+          lte: new Date(input.sessionCreatedAt.getTime() + 5_000),
+        },
+      },
+      data: { userId: input.userId },
+    });
+  },
   createSession: (input: {
     phone: string;
     sessionHash: string;

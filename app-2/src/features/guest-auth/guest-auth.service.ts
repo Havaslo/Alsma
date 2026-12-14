@@ -199,6 +199,17 @@ export const createGuestAuthService = (
     if (!token) return { authenticated: false, guest: null };
     const session = await repository.findSession(hash(token));
     if (!session?.user) return { authenticated: false, guest: null };
+    if (
+      session.user.email &&
+      session.createdAt instanceof Date &&
+      session.phone === `email:${session.user.email.trim().toLowerCase()}`
+    )
+      await repository.restoreLegacyVerification({
+        userId: session.user.id,
+        email: session.user.email,
+        sessionPhone: session.phone,
+        sessionCreatedAt: session.createdAt,
+      });
     await syncUserBookings?.(session.user.id).catch(() => undefined);
     await syncServiceOrders?.().catch(() => undefined);
     const refreshed = await repository.findSession(hash(token));

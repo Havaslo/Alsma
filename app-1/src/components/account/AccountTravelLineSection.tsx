@@ -12,6 +12,7 @@ import { ROUTES } from "@/route-constants";
 type TravelLineAccount = {
   enabled: boolean;
   emailVerified: boolean;
+  nativeAccountUrl?: string | null;
   loyalty: {
     status: "available" | "unavailable";
     cards: Array<{
@@ -35,6 +36,7 @@ export const AccountTravelLineSection = ({
   onVerifyEmail: () => Promise<void>;
 }) => {
   const [number, setNumber] = useState("");
+  const [showNativeAccount, setShowNativeAccount] = useState(false);
   const client = useQueryClient();
   const verify = useMutation({ mutationFn: onVerifyEmail });
   const account = useQuery({
@@ -114,22 +116,65 @@ export const AccountTravelLineSection = ({
           </>
         ) : (
           <p className="mt-4">
-            Данные карты пока не получены. Это не означает, что у вас нет карты
-            или баллов.
+            Данные карты пока не получены. Свой уровень и скидку можно проверить
+            в кабинете ниже.
           </p>
         )}
         <p className="mt-4 text-sm text-muted-ui-foreground">
-          Уровень, баланс баллов и доступные привилегии можно посмотреть в
-          кабинете TravelLine. На странице бронирования нажмите «Войти» и
-          используйте тот же способ входа, что при регистрации в программе
+          В отеле действует программа лояльности со скидками. Войдите в кабинет
+          TravelLine, чтобы посмотреть свой уровень, скидку и бронирования.
+          Используйте тот же способ входа, что при регистрации в программе
           лояльности.
         </p>
-        <Link
-          to={ROUTES.booking}
-          className="mt-5 inline-block rounded-full bg-brand px-5 py-3 font-semibold text-brand-foreground"
-        >
-          Открыть TravelLine
-        </Link>
+        {data.nativeAccountUrl ? (
+          <>
+            <div className="mt-5 flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                className="rounded-full bg-brand px-5 py-3 font-semibold text-brand-foreground"
+                onClick={() => setShowNativeAccount(true)}
+                aria-expanded={showNativeAccount}
+                aria-controls="travelline-guest-account"
+              >
+                {showNativeAccount
+                  ? "Кабинет TravelLine открыт ниже"
+                  : "Открыть кабинет здесь"}
+              </button>
+              <a
+                href={data.nativeAccountUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sm font-semibold text-brand underline"
+              >
+                Открыть в отдельной вкладке
+              </a>
+            </div>
+            {showNativeAccount && (
+              <div
+                id="travelline-guest-account"
+                className="mt-6 overflow-hidden rounded-2xl border border-line bg-white"
+              >
+                <p className="p-4 text-sm text-muted-ui-foreground">
+                  Если вход не работает внутри страницы, откройте кабинет в
+                  отдельной вкладке.
+                </p>
+                <iframe
+                  title="Личный кабинет TravelLine: уровень, скидка и бронирования"
+                  src={data.nativeAccountUrl}
+                  className="h-[1050px] w-full border-0 sm:h-[900px]"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <Link
+            to={ROUTES.booking}
+            className="mt-5 inline-block rounded-full bg-brand px-5 py-3 font-semibold text-brand-foreground"
+          >
+            Открыть TravelLine
+          </Link>
+        )}
       </section>
     );
   if (!data.enabled)
