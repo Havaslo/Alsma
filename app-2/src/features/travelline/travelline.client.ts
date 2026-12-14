@@ -290,7 +290,9 @@ export const createTravelLineClient = (options: TravelLineOptions) => {
               customer: z
                 .object({
                   pmsPersonId: z.string().nullish(),
-                  emails: z.array(z.object({ address: z.string() })).nullish(),
+                  emails: z
+                    .array(z.object({ address: z.string().nullish() }))
+                    .nullish(),
                 })
                 .nullish(),
             })

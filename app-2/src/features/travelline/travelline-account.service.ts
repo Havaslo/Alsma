@@ -32,11 +32,12 @@ const cardCacheSchema = z.object({
 
 // Match the booker from PMS, never occupants, names, browser events or supplied contact details.
 export const travelLineOwnerEmails = (
-  owner: { emails?: Array<{ address: string }> | null } | null | undefined,
+  owner:
+    { emails?: Array<{ address?: string | null }> | null } | null | undefined,
 ) => [
   ...new Set(
     (owner?.emails ?? []).flatMap(({ address }) => {
-      const parsed = emailSchema.safeParse(normalizeEmail(address));
+      const parsed = emailSchema.safeParse(normalizeEmail(address ?? ""));
       return parsed.success ? [parsed.data] : [];
     }),
   ),
@@ -353,27 +354,44 @@ export const createTravelLineAccountService = (
           pmsAvailable: false,
           loyaltyApiAvailable: false,
         };
-      const page = await service.client.listBookings({ count: 5 });
-      for (const summary of page.bookingSummaries) {
-        try {
-          const owner = await service.client.getReservationOwner(
-            summary.number,
-          );
-          if (owner?.pmsPersonId) {
-            await service.client.getLoyaltyCards(owner.pmsPersonId);
-            return { enabled, pmsAvailable: true, loyaltyApiAvailable: true };
+      let stage = "booking-list";
+      try {
+        const page = await service.client.listBookings({
+          count: 5,
+          lastModification: new Date(
+            Date.now() - 2 * 24 * 60 * 60_000,
+          ).toISOString(),
+        });
+        for (const summary of page.bookingSummaries) {
+          try {
+            stage = "reservation-owner";
+            const owner = await service.client.getReservationOwner(
+              summary.number,
+            );
+            if (owner?.pmsPersonId) {
+              stage = "loyalty-cards";
+              await service.client.getLoyaltyCards(owner.pmsPersonId);
+              return { enabled, pmsAvailable: true, loyaltyApiAvailable: true };
+            }
+            return { enabled, pmsAvailable: true, loyaltyApiAvailable: null };
+          } catch (error) {
+            if (
+              error instanceof HttpError &&
+              error.code === "TRAVELLINE_HTTP_404"
+            )
+              continue;
+            throw error;
           }
-          return { enabled, pmsAvailable: true, loyaltyApiAvailable: null };
-        } catch (error) {
-          if (
-            error instanceof HttpError &&
-            error.code === "TRAVELLINE_HTTP_404"
-          )
-            continue;
-          throw error;
         }
+        return { enabled, pmsAvailable: null, loyaltyApiAvailable: null };
+      } catch (error) {
+        return {
+          enabled,
+          stage,
+          code:
+            error instanceof HttpError ? error.code : "TRAVELLINE_CHECK_FAILED",
+        };
       }
-      return { enabled, pmsAvailable: null, loyaltyApiAvailable: null };
     },
     linkBooking: async (userId: string, number: string) => {
       if (!(await verifiedEmail(userId))) throw unavailable();
