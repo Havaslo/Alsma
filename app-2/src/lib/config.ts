@@ -44,6 +44,7 @@ const environmentSchema = z
     PORT: z.coerce.number().int().min(1).max(65_535).default(10001),
     BOOKING_SALES_PAUSED: z.stringbool().default(false),
     TRAVELLINE_ENABLED: z.stringbool().default(false),
+    TRAVELLINE_PMS_ENABLED: z.stringbool().default(false),
     TRAVELLINE_CLIENT_ID: optionalTrimmedEnvironmentValue,
     TRAVELLINE_CLIENT_SECRET: optionalTrimmedEnvironmentValue,
     TRAVELLINE_PROPERTY_ID: z.string().regex(/^\d+$/u).optional(),
@@ -258,6 +259,7 @@ export const readConfig = (
     travelLine: {
       salesPaused: parsed.BOOKING_SALES_PAUSED,
       enabled: parsed.TRAVELLINE_ENABLED,
+      pmsEnabled: parsed.TRAVELLINE_PMS_ENABLED,
       clientId: parsed.TRAVELLINE_CLIENT_ID,
       clientSecret: parsed.TRAVELLINE_CLIENT_SECRET,
       propertyId: parsed.TRAVELLINE_PROPERTY_ID,

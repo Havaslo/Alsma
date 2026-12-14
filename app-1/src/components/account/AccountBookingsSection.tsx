@@ -263,10 +263,6 @@ export const AccountBookingsSection = ({
 
   return (
     <section className="mt-8">
-      <p className="mb-4 text-sm text-muted-ui-foreground">
-        Если бронирование TravelLine ещё не отображается, сообщите его номер
-        администратору отеля для привязки к вашему кабинету.
-      </p>
       <div className="flex items-center gap-3">
         <CalendarDays className="size-7 text-brand" />
         <h2 className="font-heading text-3xl font-semibold text-brand">

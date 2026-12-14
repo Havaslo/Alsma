@@ -173,3 +173,85 @@ test("keeps reservation pagination parameters exclusive and checks returned prop
     code: "TRAVELLINE_PROPERTY_MISMATCH",
   });
 });
+
+test("PMS owner lookup is property-scoped, validates booking number and never exposes other profile data", async () => {
+  const number = "20261214-21062-1";
+  let responseNumber = number;
+  const client = createTravelLineClient({
+    ...credentials,
+    fetcher: async (url) => {
+      if (String(url).endsWith("/auth/token"))
+        return json({ access_token: "token", expires_in: 900 });
+      assert.equal(
+        new URL(String(url)).pathname,
+        `/api/pms/v2/properties/21062/reservations/${number}`,
+      );
+      return json({
+        reservation: {
+          number: responseNumber,
+          customer: {
+            pmsPersonId: "123",
+            emails: [{ address: "guest@example.com" }],
+            birthDate: "1990-01-01",
+          },
+        },
+      });
+    },
+  });
+  const owner = await client.getReservationOwner(number);
+  assert.deepEqual(owner, {
+    pmsPersonId: "123",
+    emails: [{ address: "guest@example.com" }],
+  });
+  responseNumber = "another";
+  await assert.rejects(client.getReservationOwner(number), {
+    code: "TRAVELLINE_BOOKING_MISMATCH",
+  });
+});
+
+test("PMS loyalty reads all pages and rejects provider errors instead of showing an empty balance", async () => {
+  let pages = 0;
+  const client = createTravelLineClient({
+    ...credentials,
+    fetcher: async (url) => {
+      if (String(url).endsWith("/auth/token"))
+        return json({ access_token: "token", expires_in: 900 });
+      const parsed = new URL(String(url));
+      assert.equal(
+        parsed.pathname,
+        "/api/pms/v2/properties/21062/guests/123/loyalty-cards",
+      );
+      pages++;
+      if (pages === 1)
+        return json({
+          hasNextPage: true,
+          nextPageToken: "page-2",
+          loyaltyCards: [{ programId: "p1", cardNumber: "c1" }],
+        });
+      assert.equal(parsed.searchParams.get("pageToken"), "page-2");
+      return json({
+        hasNextPage: false,
+        nextPageToken: null,
+        loyaltyCards: [{ programId: "p2", cardNumber: "c2" }],
+      });
+    },
+  });
+  assert.deepEqual(await client.getLoyaltyCards("123"), [
+    { programId: "p1", cardNumber: "c1" },
+    { programId: "p2", cardNumber: "c2" },
+  ]);
+  const denied = createTravelLineClient({
+    ...credentials,
+    fetcher: async (url) =>
+      String(url).endsWith("/auth/token")
+        ? json({ access_token: "token", expires_in: 900 })
+        : json({
+            errors: [{ code: "denied" }],
+            hasNextPage: false,
+            loyaltyCards: [],
+          }),
+  });
+  await assert.rejects(denied.getLoyaltyCards("123"), {
+    code: "TRAVELLINE_PMS_RESPONSE_INVALID",
+  });
+});

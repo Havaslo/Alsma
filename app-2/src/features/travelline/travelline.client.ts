@@ -279,6 +279,66 @@ export const createTravelLineClient = (options: TravelLineOptions) => {
         throw failure("TRAVELLINE_PROPERTY_MISMATCH");
       return result;
     },
+    getReservationOwner: async (number: string) => {
+      const result = await request(
+        `pms/v2/properties/${propertyId}/reservations/${encodeURIComponent(idSchema.parse(number))}`,
+        z.object({
+          errors: z.array(z.unknown()).nullish(),
+          reservation: z
+            .object({
+              number: z.string(),
+              customer: z
+                .object({
+                  pmsPersonId: z.string().nullish(),
+                  emails: z.array(z.object({ address: z.string() })).nullish(),
+                })
+                .nullish(),
+            })
+            .optional(),
+        }),
+      );
+      if (result.errors?.length || !result.reservation)
+        throw failure("TRAVELLINE_PMS_RESPONSE_INVALID");
+      if (result.reservation.number !== number)
+        throw failure("TRAVELLINE_BOOKING_MISMATCH");
+      return result.reservation.customer;
+    },
+    getLoyaltyCards: async (personId: string) => {
+      const cards: Array<{ programId: string | null; cardNumber: string }> = [];
+      let pageToken: string | undefined;
+      const seen = new Set<string>();
+      for (let page = 0; page < 10; page++) {
+        const query = new URLSearchParams({ maxPageSize: "100" });
+        if (pageToken) query.set("pageToken", pageToken);
+        const result = await request(
+          `pms/v2/properties/${propertyId}/guests/${encodeURIComponent(idSchema.parse(personId))}/loyalty-cards?${query}`,
+          z.object({
+            errors: z.array(z.unknown()).nullish(),
+            hasNextPage: z.boolean(),
+            nextPageToken: z.string().nullish(),
+            loyaltyCards: z.array(
+              z.object({
+                programId: z.string().nullish(),
+                cardNumber: z.string().nullish(),
+              }),
+            ),
+          }),
+        );
+        if (result.errors?.length)
+          throw failure("TRAVELLINE_PMS_RESPONSE_INVALID");
+        for (const card of result.loyaltyCards)
+          if (card.cardNumber)
+            cards.push({
+              programId: card.programId ?? null,
+              cardNumber: card.cardNumber,
+            });
+        if (!result.hasNextPage) return cards;
+        if (!result.nextPageToken || seen.has(result.nextPageToken)) break;
+        pageToken = result.nextPageToken;
+        seen.add(pageToken);
+      }
+      throw failure("TRAVELLINE_PMS_PAGINATION_INVALID");
+    },
     getBooking: async (number: string) => {
       const bookingNumber = z
         .string()

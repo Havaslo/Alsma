@@ -74,6 +74,11 @@ export const createGuestAuthRepository = (database: Database) => ({
         where: { id: userId },
       });
     }),
+  markVerifiedOwner: (verificationId: string, userId: string) =>
+    database.client.guestEmailVerification.update({
+      where: { id: verificationId },
+      data: { userId },
+    }),
   createSession: (input: {
     phone: string;
     sessionHash: string;

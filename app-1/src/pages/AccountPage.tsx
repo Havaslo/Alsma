@@ -7,6 +7,7 @@ import { LogOut, Mail, Phone } from "lucide-react";
 import { AccountBookingsSection } from "@/components/account/AccountBookingsSection";
 import { AccountNameCompletion } from "@/components/account/AccountNameCompletion";
 import { AccountServicesSection } from "@/components/account/AccountServicesSection";
+import { AccountTravelLineSection } from "@/components/account/AccountTravelLineSection";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { Loader } from "@/components/ui/Loader";
 import { logoutGuest } from "@/lib/auth/guest-auth-api";
@@ -18,9 +19,9 @@ export const AccountPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const auth = useGuestAuth();
-  const [activeTab, setActiveTab] = useState<"services" | "bookings">(
-    "bookings",
-  );
+  const [activeTab, setActiveTab] = useState<
+    "services" | "bookings" | "loyalty"
+  >("bookings");
   const guest = auth.data?.guest;
   if (auth.isLoading)
     return (
@@ -34,6 +35,12 @@ export const AccountPage = () => {
     writeGuestSession(null);
     queryClient.clear();
     navigate({ to: ROUTES.home });
+  };
+  const verifyEmail = async () => {
+    await logoutGuest();
+    writeGuestSession(null);
+    queryClient.clear();
+    await navigate({ to: ROUTES.login });
   };
   if (guest.requiresNameCompletion || !guest.fullName?.trim()) {
     return (
@@ -93,6 +100,7 @@ export const AccountPage = () => {
               [
                 ["services", "Услуги"],
                 ["bookings", "Брони"],
+                ["loyalty", "Лояльность"],
               ] as const
             ).map(([tab, label]) => (
               <button
@@ -118,14 +126,25 @@ export const AccountPage = () => {
               }}
               serviceOrders={guest.serviceOrders}
             />
-          ) : (
-            <AccountBookingsSection
-              bookings={guest.bookings}
-              onCancellationRequested={async () => {
-                await auth.refetch();
-              }}
-              profile={guest}
+          ) : activeTab === "loyalty" ? (
+            <AccountTravelLineSection
+              mode="loyalty"
+              onVerifyEmail={verifyEmail}
             />
+          ) : (
+            <>
+              <AccountTravelLineSection
+                mode="bookings"
+                onVerifyEmail={verifyEmail}
+              />
+              <AccountBookingsSection
+                bookings={guest.bookings}
+                onCancellationRequested={async () => {
+                  await auth.refetch();
+                }}
+                profile={guest}
+              />
+            </>
           )}
         </section>
       </div>

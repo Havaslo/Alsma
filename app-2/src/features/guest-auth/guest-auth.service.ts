@@ -291,6 +291,7 @@ export const createGuestAuthService = (
     let user = await repository.findUserByEmail(email);
     user ??= await repository.findUserByPhone(technicalPhone);
     user ??= await repository.createUser({ email, phone: technicalPhone });
+    await repository.markVerifiedOwner(verification.id, user.id);
     const token = randomBytes(32).toString("base64url");
     await repository.createSession({
       sessionHash: hash(token),

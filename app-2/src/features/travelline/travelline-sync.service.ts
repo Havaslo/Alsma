@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Database } from "../../lib/database/database.js";
 import { HttpError } from "../../lib/http/http-error.js";
+import { createTravelLineAccountService } from "./travelline-account.service.js";
 import {
   type TravelLineService,
   travelLineBookingSnapshot,
@@ -27,6 +28,7 @@ export const createTravelLineSyncService = (
   service: TravelLineService,
   logger: Logger,
 ) => {
+  const accounts = createTravelLineAccountService(database, service, logger);
   let running = false;
   const syncNumber = async (number: string) => {
     if (!service.client) return;
@@ -66,6 +68,14 @@ export const createTravelLineSyncService = (
   };
   const syncUserBookings = async (userId: string) => {
     if (!service.enabled || !service.client) return;
+    void accounts
+      .syncUserBookings(userId)
+      .catch(() =>
+        logger.warn(
+          { code: "TRAVELLINE_ACCOUNT_SYNC_FAILED" },
+          "TravelLine account refresh deferred",
+        ),
+      );
     const bookings = await database.client.guestBooking.findMany({
       where: {
         userId,
@@ -88,6 +98,7 @@ export const createTravelLineSyncService = (
     if (running || !service.enabled || !service.client) return;
     running = true;
     try {
+      await accounts.discover();
       const events = await database.client.appSetting.findMany({
         where: {
           key: { startsWith: prefix },
@@ -170,6 +181,7 @@ export const createTravelLineSyncService = (
     timer.unref();
   }
   return {
+    accounts,
     syncUserBookings,
     processPending,
     acceptEvents: async (raw: unknown) => {
