@@ -53,6 +53,7 @@ RUN --mount=type=secret,id=application_environment,required=false \
 FROM node:22-alpine AS production
 
 ENV NODE_ENV=production
+ENV PORT=10000
 
 WORKDIR /app
 
