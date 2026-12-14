@@ -320,7 +320,7 @@ export const readConfig = (
           ? "54881630"
           : parsed.VK_PHOTO_VKID_APP_ID,
         vkIdRedirectUri: useAlsmaVkIdDefaults
-          ? "https://8dd6f7cf-ea71-419d-a99c-5f6416bace1f--b80b0d0e.projects.amazi.pro/api/vk-photo-connection/vkid/callback"
+          ? "https://b80b0d0e-22db-5c05-8c50-e901e462efa1.projects.amazi.pro/api/vk-photo-connection/vkid/callback"
           : parsed.VK_PHOTO_VKID_REDIRECT_URI,
         appId: parsed.VK_PHOTO_OAUTH_APP_ID,
         appSecret: parsed.VK_PHOTO_OAUTH_APP_SECRET,

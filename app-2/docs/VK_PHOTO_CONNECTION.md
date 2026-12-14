@@ -25,7 +25,7 @@
    - `VK_PHOTO_TOKEN_ENCRYPTION_KEY` — 32 случайных байта в Base64.
      Сгенерировать локально: `openssl rand -base64 32`. Не добавлять в GitHub.
 3. Для текущего production backend callback:
-   `https://8dd6f7cf-ea71-419d-a99c-5f6416bace1f--b80b0d0e.projects.amazi.pro/api/vk-photo-connection/callback`.
+   `https://b80b0d0e-22db-5c05-8c50-e901e462efa1.projects.amazi.pro/api/vk-photo-connection/callback`.
    Если адрес backend поменялся, использовать его новый адрес. Адрес
    `https://alsma.ru/api/...` сейчас не проксирует backend и не подходит.
    `VK_GROUP_ID` и ключ сообщества должны оставаться настроенными.
@@ -169,7 +169,7 @@ https://vk.ru/wall-138003065_16. Backend подтвердил изображен
 - Используется существующий `VK_PHOTO_TOKEN_ENCRYPTION_KEY`; отдельный client secret для PKCE не запрашивается.
 
 Production callback для этого проекта:
-`https://8dd6f7cf-ea71-419d-a99c-5f6416bace1f--b80b0d0e.projects.amazi.pro/api/vk-photo-connection/vkid/callback`.
+`https://b80b0d0e-22db-5c05-8c50-e901e462efa1.projects.amazi.pro/api/vk-photo-connection/vkid/callback`.
 В кабинете VK ID должен быть зарегистрирован именно этот адрес. Для preview при
 отдельной проверке нужен его собственный зарегистрированный callback.
 

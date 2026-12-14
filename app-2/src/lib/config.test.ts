@@ -97,7 +97,7 @@ test("ALSMA production supplies only public VK ID settings", () => {
   assert.equal(config.vk.photoOAuth.vkIdAppId, "54881630");
   assert.equal(
     config.vk.photoOAuth.vkIdRedirectUri,
-    "https://8dd6f7cf-ea71-419d-a99c-5f6416bace1f--b80b0d0e.projects.amazi.pro/api/vk-photo-connection/vkid/callback",
+    "https://b80b0d0e-22db-5c05-8c50-e901e462efa1.projects.amazi.pro/api/vk-photo-connection/vkid/callback",
   );
   assert.equal(config.vk.photoOAuth.encryptionKey, undefined);
   assert.equal(readConfig(baseEnvironment).vk.photoOAuth.vkIdAppId, undefined);

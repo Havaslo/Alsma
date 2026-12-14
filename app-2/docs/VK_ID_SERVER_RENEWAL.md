@@ -29,7 +29,7 @@ that the redirect registration is the cause.
 
 App 54881630 must allow `photos` and register exactly:
 
-`https://8dd6f7cf-ea71-419d-a99c-5f6416bace1f--b80b0d0e.projects.amazi.pro/api/vk-photo-connection/vkid/callback`
+`https://b80b0d0e-22db-5c05-8c50-e901e462efa1.projects.amazi.pro/api/vk-photo-connection/vkid/callback`
 
 After deployment the community administrator must connect once using the primary
 button. VK ID is active only after `VKID_CONNECTED`, `activeSource=vkid` and
