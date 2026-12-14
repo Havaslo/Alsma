@@ -12,9 +12,13 @@ if (existsSync(GENERATED_ENV_PATH)) {
   loadEnvFile(GENERATED_ENV_PATH);
 }
 
-const readPort = (): number | undefined => {
+const DEFAULT_PORT = 10000;
+
+// In development the platform keeps the registered preview address on 10000.
+// Production builds do not use this server; the container listens on injected PORT.
+const readPort = (): number => {
   const configuredPort = process.env.PORT?.trim();
-  if (!configuredPort) return undefined;
+  if (!configuredPort) return DEFAULT_PORT;
 
   const port = Number(configuredPort);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -60,13 +64,13 @@ export default defineConfig(() => {
       ...(previewHost ? { allowedHosts: [previewHost] } : {}),
       host: "0.0.0.0",
       port,
-      strictPort: port !== undefined,
+      strictPort: true,
     },
     server: {
       ...(previewHost ? { allowedHosts: [previewHost] } : {}),
       host: "0.0.0.0",
       port,
-      strictPort: port !== undefined,
+      strictPort: true,
     },
   };
 });

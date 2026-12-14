@@ -41,7 +41,7 @@ const environmentSchema = z
     NODE_ENV: z
       .enum(["development", "production", "test"])
       .default("development"),
-    PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+    PORT: z.coerce.number().int().min(1).max(65_535).default(10001),
     BOOKING_SALES_PAUSED: z.stringbool().default(false),
     TRAVELLINE_ENABLED: z.stringbool().default(false),
     TRAVELLINE_CLIENT_ID: optionalTrimmedEnvironmentValue,

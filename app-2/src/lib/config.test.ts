@@ -30,6 +30,11 @@ test("booking sales run after launch unless explicitly paused", () => {
   }
 });
 
+test("backend prefers the runtime PORT over its preview default", () => {
+  assert.equal(readConfig(baseEnvironment).port, 10001);
+  assert.equal(readConfig({ ...baseEnvironment, PORT: "15180" }).port, 15180);
+});
+
 test("development allows the exact Amazi preview host", () => {
   const config = readConfig({
     ...baseEnvironment,

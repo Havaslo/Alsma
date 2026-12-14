@@ -15,7 +15,9 @@ if (
 ) {
   throw new Error("The SPA entry point must remain inside the static root.");
 }
-const configuredPort = process.env.PORT?.trim();
+// The platform injects PORT for each published container. Keep the exposed
+// container port as a fallback for direct local container runs.
+const configuredPort = process.env.PORT?.trim() || "10000";
 const port = Number(configuredPort);
 const persistedBackendTarget = await readFile(
   resolve(applicationRoot, "backend-proxy-target"),
