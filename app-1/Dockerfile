@@ -60,6 +60,8 @@ COPY --from=build --chown=65532:65532 /app/dist ./dist
 COPY --from=build --chown=65532:65532 /app/.backend-proxy-target ./backend-proxy-target
 COPY --from=build --chown=65532:65532 /app/production-server.mjs ./server.mjs
 
+EXPOSE 10000/tcp
+
 USER 65532:65532
 
 CMD ["node", "server.mjs"]

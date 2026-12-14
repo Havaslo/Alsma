@@ -53,6 +53,8 @@ RUN mkdir -p "$COREPACK_HOME" \
 
 COPY --from=build --chown=65532:65532 /app /app
 
+EXPOSE 10001/tcp
+
 USER 65532:65532
 
 CMD ["pnpm", "start"]
