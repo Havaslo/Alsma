@@ -11,15 +11,21 @@ import {
   SpaPromotionsSection,
 } from "@/components/site/SpaAdditionalSections";
 import { SpaRequestModal } from "@/components/site/SpaRequestModal";
+import { useApiQuery } from "@/lib/query/use-api-query";
+import { loadServiceSections } from "@/lib/services/services-api";
 import { resolveMediaUrl } from "@/lib/site/media-url";
 import { PUBLIC_PAGES } from "@/lib/site/public-pages";
 import { SPA_SPACES } from "@/lib/site/spa";
+import { getSpaCatalogFeatures } from "@/lib/site/spa-catalog";
 import { getSpaDefaults } from "@/lib/site/spa-content";
 import { usePublishedSiteContent } from "@/lib/site/useSiteContent";
 
 export const SpaPage = () => {
   const [open, setOpen] = useState(false);
   const content = usePublishedSiteContent("spa");
+  const catalog = useApiQuery(["public-service-sections", "spa"], (signal) =>
+    loadServiceSections("spa", signal),
+  );
   const spa = getSpaDefaults(content.data?.items);
   const hero = content.data?.items?.find(
     (item) => item.itemKey === "hero",
@@ -45,34 +51,44 @@ export const SpaPage = () => {
           Термальная зона, бассейн и кабинеты для спокойного восстановления.
         </p>
         <div className="mt-8 grid gap-6 sm:mt-12 lg:grid-cols-2">
-          {SPA_SPACES.map((space) => (
-            <article
-              className="overflow-hidden rounded-4xl bg-panel"
-              key={space.title}
-            >
-              <img
-                alt={space.title}
-                className="aspect-[16/9] w-full object-cover"
-                src={resolveMediaUrl(space.image)}
-              />
-              <div className="p-7">
-                <h3 className="font-heading text-3xl font-semibold">
-                  {space.title}
-                </h3>
-                <p className="mt-4 text-muted-ui-foreground">
-                  {space.description}
-                </p>
-                <ul className="mt-6 space-y-3">
-                  {space.features.map((feature) => (
-                    <li className="flex gap-3" key={feature}>
-                      <Check className="size-4 text-brand" />
-                      {feature}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </article>
-          ))}
+          {SPA_SPACES.map((space) => {
+            const features =
+              "serviceIds" in space
+                ? getSpaCatalogFeatures(
+                    catalog.data?.sections ?? [],
+                    space.serviceIds,
+                  )
+                : space.features.map((label) => ({ id: label, label }));
+            if (!features.length) return null;
+            return (
+              <article
+                className="overflow-hidden rounded-4xl bg-panel"
+                key={space.title}
+              >
+                <img
+                  alt={space.title}
+                  className="aspect-[16/9] w-full object-cover"
+                  src={resolveMediaUrl(space.image)}
+                />
+                <div className="p-7">
+                  <h3 className="font-heading text-3xl font-semibold">
+                    {space.title}
+                  </h3>
+                  <p className="mt-4 text-muted-ui-foreground">
+                    {space.description}
+                  </p>
+                  <ul className="mt-6 space-y-3">
+                    {features.map((feature) => (
+                      <li className="flex gap-3" key={feature.id}>
+                        <Check className="size-4 text-brand" />
+                        {feature.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </section>
       <CatalogSections afterBlock={1} page="spa" />
