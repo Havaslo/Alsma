@@ -13,7 +13,6 @@ const navigation = [
   ["SPA", ROUTES.spa],
   ["Новости", ROUTES.news],
   ["Блог", ROUTES.blog],
-  ["Аппаратные процедуры", ROUTES.hardwareProcedures],
   ["Развлечения и анимация", ROUTES.entertainment],
   ["Торжества и корпоративный отдых", ROUTES.celebrations],
   ["Всё включено", ROUTES.allInclusive],

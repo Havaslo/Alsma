@@ -1,7 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { HardwareProceduresPage } from "@/pages/HardwareProceduresPage";
+import { ROUTES } from "@/route-constants";
 
 export const Route = createFileRoute("/hardware-procedures")({
-  component: HardwareProceduresPage,
+  beforeLoad: () => {
+    throw redirect({ to: ROUTES.spa, replace: true });
+  },
 });
