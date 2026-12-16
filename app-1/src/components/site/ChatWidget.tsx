@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import { MessageCircle, Send, X } from "lucide-react";
 
+import { EditableChatText } from "@/components/ui/EditableChatText";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { apiUrl } from "@/lib/api/api-base-url";
 import { apiClient } from "@/lib/api/api-client";
@@ -17,6 +18,7 @@ export type ChatMessage = {
   author: "guest" | "agent" | "manager";
   text: string;
   createdAt: string;
+  editedAt?: string;
   bookingUrl?: string;
 };
 type Identity = {
@@ -87,7 +89,11 @@ export const ChatWidget = () => {
   const openRef = useRef(false);
   const audioContext = useRef<AudioContext | undefined>(undefined);
   const knownIds = useRef(new Set<string>());
-  const playNotificationSound = () => {
+  const messagesEnd = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) messagesEnd.current?.scrollIntoView({ block: "end" });
+  }, [messages, agentStatus, open]);
+  const playNotificationSound = useCallback(() => {
     try {
       const context = audioContext.current ?? new AudioContext();
       audioContext.current = context;
@@ -110,27 +116,39 @@ export const ChatWidget = () => {
     } catch {
       /* Audio is optional. */
     }
-  };
-  const receive = (
-    incoming: ChatMessage | { type: "status"; status: string; label: string },
-  ) => {
-    if (incoming.type === "status") {
-      setAgentStatus(incoming.status === "idle" ? "" : incoming.label);
-      return;
-    }
-    if (!incoming.id || knownIds.current.has(incoming.id)) return;
-    knownIds.current.add(incoming.id);
-    if (incoming.author !== "guest") setAgentStatus("");
-    setMessages((current) =>
-      current.some((item) => item.id === incoming.id)
-        ? current
-        : [...current, incoming],
-    );
-    if (incoming.author === "manager" && !openRef.current) {
-      setUnread((current) => current + 1);
-      playNotificationSound();
-    }
-  };
+  }, []);
+  const receive = useCallback(
+    (
+      incoming: ChatMessage | { type: "status"; status: string; label: string },
+    ) => {
+      if (incoming.type === "status") {
+        setAgentStatus(incoming.status === "idle" ? "" : incoming.label);
+        return;
+      }
+      if (!incoming.id) return;
+      const isNew = !knownIds.current.has(incoming.id);
+      knownIds.current.add(incoming.id);
+      if (incoming.author !== "guest") setAgentStatus("");
+      setMessages((current) =>
+        current.some((item) => item.id === incoming.id)
+          ? current.map((item) =>
+              item.id === incoming.id &&
+              (incoming.editedAt ?? incoming.createdAt) >=
+                (item.editedAt ?? item.createdAt)
+                ? incoming
+                : item,
+            )
+          : [...current, incoming].sort((a, b) =>
+              a.createdAt.localeCompare(b.createdAt),
+            ),
+      );
+      if (isNew && incoming.author === "manager" && !openRef.current) {
+        setUnread((current) => current + 1);
+        playNotificationSound();
+      }
+    },
+    [playNotificationSound],
+  );
   useEffect(() => {
     let ready = false;
     const load = async () => {
@@ -157,8 +175,11 @@ export const ChatWidget = () => {
         ready = true;
       } else data.items.forEach(receive);
     };
-    void load();
-    const poll = window.setInterval(() => void load(), 2_000);
+    void load().catch(() => undefined);
+    const poll = window.setInterval(
+      () => void load().catch(() => undefined),
+      2_000,
+    );
     const events = new EventSource(
       apiUrl(
         `/api/chat/stream?conversationId=${encodeURIComponent(conversationId)}`,
@@ -173,7 +194,7 @@ export const ChatWidget = () => {
       window.clearInterval(poll);
       events.close();
     };
-  }, [conversationId]);
+  }, [conversationId, receive]);
   const openChat = () => {
     openRef.current = true;
     setOpen(true);
@@ -368,9 +389,27 @@ export const ChatWidget = () => {
                           : "Менеджер"}
                       </p>
                     )}
-                    <p className="whitespace-pre-line">
+                    <EditableChatText
+                      text={message.text}
+                      editedAt={message.editedAt}
+                      canEdit={
+                        message.author === "guest" &&
+                        !message.id.startsWith("sending-")
+                      }
+                      onSave={async (value, original) => {
+                        const { data } = await apiClient.patch<{
+                          message: ChatMessage;
+                        }>(`/chat/messages/${message.id}`, {
+                          conversationId,
+                          text: value,
+                          expectedText: original.text,
+                          expectedEditedAt: original.editedAt ?? null,
+                        });
+                        receive(data.message);
+                      }}
+                    >
                       {renderChatText(message.text)}
-                    </p>
+                    </EditableChatText>
                     {message.bookingUrl && (
                       <a
                         className="mt-3 inline-flex rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-brand-foreground no-underline"
@@ -397,6 +436,7 @@ export const ChatWidget = () => {
                     </span>
                   </div>
                 )}
+                <div ref={messagesEnd} />
               </div>
               <form
                 className="flex gap-2 border-t border-line bg-brand-foreground p-3"

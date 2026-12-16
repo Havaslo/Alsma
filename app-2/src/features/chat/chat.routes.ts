@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import type { Database } from "../../lib/database/database.js";
@@ -12,7 +13,7 @@ import {
 import { createAdminAuthRepository } from "../admin-auth/admin-auth.repository.js";
 import { createAdminAuthService } from "../admin-auth/admin-auth.service.js";
 import type { AiAgentService } from "../agent/agent.service.js";
-import type { ChatService } from "./chat.service.js";
+import type { ChatMessage, ChatService } from "./chat.service.js";
 
 const agentUnavailableMessage =
   "Извините, сейчас не удалось подготовить ответ. Попробуйте, пожалуйста, отправить сообщение ещё раз немного позже.";
@@ -32,6 +33,12 @@ const guestMessageSchema = conversationSchema.extend({
 const managerMessageSchema = conversationSchema.extend({
   text: z.string().trim().min(1).max(2_000),
 });
+const editMessageSchema = conversationSchema.extend({
+  text: z.string().trim().min(1).max(2_000),
+  expectedText: z.string().min(1).max(2_000),
+  expectedEditedAt: z.iso.datetime().nullable(),
+});
+const messageParamsSchema = z.object({ messageId: z.string().uuid() });
 const modeSchema = conversationSchema.extend({
   mode: z.enum(["agent", "manager"]),
 });
@@ -125,12 +132,97 @@ export const createChatRouter = (
       data: {
         details: {
           ...readDetails(request.details),
+          chatRevision: randomUUID(),
           chatMode: mode,
           managerRequested,
         },
       },
     });
   };
+  const isCurrent = async (message: ChatMessage, revision?: unknown) => {
+    const request = await database.client.adminRequest.findUnique({
+      where: { id: message.conversationId },
+      select: { details: true },
+    });
+    if (
+      revision !== undefined &&
+      readDetails(request?.details).chatRevision !== revision
+    )
+      return false;
+    if (
+      (await getMode(message.conversationId)) !== "agent" ||
+      !(await isSiteAgentActive(database))
+    )
+      return false;
+    const latest = await database.client.chatMessage.findFirst({
+      where: { conversationId: message.conversationId, author: "guest" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    return (
+      latest?.id === message.id &&
+      latest.text === message.text &&
+      (latest.editedAt?.toISOString() ?? null) === (message.editedAt ?? null)
+    );
+  };
+  const answer = (message: ChatMessage) => {
+    void (async () => {
+      const request = await database.client.adminRequest.findUnique({
+        where: { id: message.conversationId },
+        select: { details: true },
+      });
+      const revision = readDetails(request?.details).chatRevision;
+      const current = () => isCurrent(message, revision);
+      if (!(await current())) return;
+      chat.publishStatus(
+        message.conversationId,
+        "thinking",
+        "Анализирую ваш запрос",
+      );
+      try {
+        const result = await agent.reply(
+          message.conversationId,
+          message.text,
+          "site",
+          current,
+        );
+        if (!(await current())) return;
+        if (result?.action === "transfer") {
+          await setMode(message.conversationId, "manager", true);
+        } else if (!result) {
+          await chat.publish(
+            message.conversationId,
+            "agent",
+            agentUnavailableMessage,
+          );
+        }
+      } catch {
+        if (!(await current())) return;
+        await chat.publish(
+          message.conversationId,
+          "agent",
+          agentUnavailableMessage,
+        );
+      }
+      chat.publishStatus(message.conversationId, "idle", "");
+    })().catch(() => undefined);
+  };
+  router.patch(
+    "/messages/:messageId",
+    validateRequest({ body: editMessageSchema, params: messageParamsSchema }),
+    async (_request, response) => {
+      const input = response.locals.input.body;
+      await assertPublicConversation(database, input.conversationId);
+      const message = await chat.edit({
+        ...input,
+        id: response.locals.input.params.messageId,
+        author: "guest",
+      });
+      response.json({ message });
+      // Only the latest guest turn is answered again. Older edits become
+      // context for the next turn and never silently repeat a booking action.
+      if (await isCurrent(message)) answer(message);
+    },
+  );
   router.get(
     "/mode",
     validateRequest({ query: conversationSchema }),
@@ -193,6 +285,7 @@ export const createChatRouter = (
               ],
             }
           : {}),
+        chatRevision: randomUUID(),
         channelType: "chat",
         source: "Сайт",
       };
@@ -234,46 +327,7 @@ export const createChatRouter = (
         response.status(201).json({ message: published });
         return;
       }
-      chat.publishStatus(
-        input.conversationId,
-        "thinking",
-        "Анализирую ваш запрос",
-      );
-      void agent
-        .reply(input.conversationId, input.text)
-        .then(async (result) => {
-          if (!(await isSiteAgentActive(database))) {
-            await setMode(input.conversationId, "manager", true);
-            chat.publishStatus(input.conversationId, "idle", "");
-            return;
-          }
-          if (result?.action === "transfer") {
-            await setMode(input.conversationId, "manager", true);
-            chat.publishStatus(input.conversationId, "idle", "");
-            return;
-          }
-          if (!result) {
-            await chat.publish(
-              input.conversationId,
-              "agent",
-              agentUnavailableMessage,
-            );
-          }
-          chat.publishStatus(input.conversationId, "idle", "");
-        })
-        .catch(async () => {
-          if (!(await isSiteAgentActive(database))) {
-            await setMode(input.conversationId, "manager", true);
-            chat.publishStatus(input.conversationId, "idle", "");
-            return;
-          }
-          await chat.publish(
-            input.conversationId,
-            "agent",
-            agentUnavailableMessage,
-          );
-          chat.publishStatus(input.conversationId, "idle", "");
-        });
+      answer(published);
       response.status(201).json({ message: published });
     },
   );
@@ -320,6 +374,18 @@ export const createChatRouter = (
         items: await chat.list(response.locals.input.query.conversationId),
       }),
   );
+  admin.patch(
+    "/messages/:messageId",
+    validateRequest({ body: editMessageSchema, params: messageParamsSchema }),
+    async (_request, response) => {
+      const message = await chat.edit({
+        ...response.locals.input.body,
+        id: response.locals.input.params.messageId,
+        author: "manager",
+      });
+      response.json({ message });
+    },
+  );
   admin.post(
     "/mode",
     validateRequest({ body: modeSchema }),
@@ -327,6 +393,13 @@ export const createChatRouter = (
       const input = response.locals.input.body;
       await setMode(input.conversationId, input.mode, false);
       response.json({ mode: input.mode });
+      if (input.mode === "agent") {
+        const messages = await chat.list(input.conversationId);
+        const latestGuest = messages
+          .filter((message) => message.author === "guest")
+          .at(-1);
+        if (latestGuest) answer(latestGuest);
+      }
     },
   );
   admin.post(

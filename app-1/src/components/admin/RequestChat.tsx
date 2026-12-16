@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { Send } from "lucide-react";
 
+import { EditableChatText } from "@/components/ui/EditableChatText";
 import { readAdminSession } from "@/lib/admin/admin-session";
 import { apiClient } from "@/lib/api/api-client";
 
@@ -12,6 +13,7 @@ export type RequestChatMessage = {
   readonly author: "guest" | "agent" | "manager";
   readonly text: string;
   readonly createdAt: string;
+  readonly editedAt?: string;
   readonly bookingUrl?: string;
   readonly externalId?: string;
 };
@@ -36,6 +38,8 @@ export const RequestChat = ({
   const [agentStopped, setAgentStopped] = useState(false);
   const [agentStatus, setAgentStatus] = useState("");
   const [text, setText] = useState("");
+  const [sendError, setSendError] = useState("");
+  const [sending, setSending] = useState(false);
   const adminHeaders = useMemo(
     () => ({ Authorization: `Bearer ${readAdminSession() ?? ""}` }),
     [],
@@ -49,21 +53,21 @@ export const RequestChat = ({
         conversationId,
         createdAt: new Date(0).toISOString(),
       }));
-      setMessages(fallback);
       void apiClient
         .get<{ items: RequestChatMessage[] }>("/chat/admin/messages", {
           params: { conversationId },
           headers: adminHeaders,
         })
         .then(({ data }) => {
-          if (data.items.length)
-            setMessages(
-              data.items.filter(
-                (message) => !message.externalId?.startsWith("voice:"),
-              ),
-            );
+          setMessages(
+            data.items.length
+              ? data.items.filter(
+                  (message) => !message.externalId?.startsWith("voice:"),
+                )
+              : fallback,
+          );
         })
-        .catch(() => undefined);
+        .catch(() => setMessages(fallback));
       return;
     }
     const loadMode = () =>
@@ -114,7 +118,21 @@ export const RequestChat = ({
             })),
       );
     });
-    const modePoll = window.setInterval(loadMode, 2_000);
+    const loadMessages = async () => {
+      const { data } = await apiClient.get<{ items: RequestChatMessage[] }>(
+        "/chat/admin/messages",
+        { params: { conversationId }, headers: adminHeaders },
+      );
+      setMessages(
+        data.items.filter(
+          (message) => !message.externalId?.startsWith("voice:"),
+        ),
+      );
+    };
+    const modePoll = window.setInterval(() => {
+      void loadMode().catch(() => undefined);
+      void loadMessages().catch(() => undefined);
+    }, 2_000);
     const events = new EventSource(
       `/api/chat/admin/stream?conversationId=${encodeURIComponent(conversationId)}&token=${encodeURIComponent(readAdminSession() ?? "")}`,
     );
@@ -129,7 +147,13 @@ export const RequestChat = ({
       if (message.id)
         setMessages((current) =>
           current.some((item) => item.id === message.id)
-            ? current
+            ? current.map((item) =>
+                item.id === message.id &&
+                (message.editedAt ?? message.createdAt) >=
+                  (item.editedAt ?? item.createdAt)
+                  ? message
+                  : item,
+              )
             : [...current, message],
         );
     };
@@ -142,14 +166,27 @@ export const RequestChat = ({
   const send = async (event: FormEvent) => {
     event.preventDefault();
     const value = text.trim();
-    if (!value) return;
-    setText("");
-    await apiClient.post(
-      "/chat/admin/messages",
-      { conversationId, text: value },
-      { headers: adminHeaders },
-    );
-    setMode("manager");
+    if (!value || sending) return;
+    setSending(true);
+    setSendError("");
+    try {
+      const { data } = await apiClient.post<{ message: RequestChatMessage }>(
+        "/chat/admin/messages",
+        { conversationId, text: value },
+        { headers: adminHeaders },
+      );
+      setMessages((current) =>
+        current.some((item) => item.id === data.message.id)
+          ? current
+          : [...current, data.message],
+      );
+      setText("");
+      setMode("manager");
+    } catch {
+      setSendError("Не удалось отправить сообщение. Попробуйте ещё раз.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -213,10 +250,43 @@ export const RequestChat = ({
                   ? "AI-ассистент"
                   : "Гость"}
             </p>
-            <p>{message.text}</p>
+            <EditableChatText
+              text={message.text}
+              editedAt={message.editedAt}
+              canEdit={
+                !readOnly &&
+                message.author === "manager" &&
+                !message.externalId &&
+                !message.id.startsWith("initial-")
+              }
+              onSave={async (value, original) => {
+                const { data } = await apiClient.patch<{
+                  message: RequestChatMessage;
+                }>(
+                  `/chat/admin/messages/${message.id}`,
+                  {
+                    conversationId,
+                    text: value,
+                    expectedText: original.text,
+                    expectedEditedAt: original.editedAt ?? null,
+                  },
+                  { headers: adminHeaders },
+                );
+                setMessages((current) =>
+                  current.map((item) =>
+                    item.id === data.message.id ? data.message : item,
+                  ),
+                );
+              }}
+            />
           </article>
         ))}
       </div>
+      {sendError && (
+        <p className="px-5 py-2 text-sm text-destructive" role="alert">
+          {sendError}
+        </p>
+      )}
       {!readOnly && (
         <form className="flex gap-2 border-t border-line p-4" onSubmit={send}>
           <input
@@ -232,6 +302,7 @@ export const RequestChat = ({
           />
           <button
             aria-label="Отправить ответ"
+            disabled={sending || !text.trim()}
             className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand text-brand-foreground"
             type="submit"
           >

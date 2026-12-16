@@ -461,6 +461,29 @@ export const createAiAgentService = (options: AgentOptions) => {
   );
   const completeWithGateway = createAgentGatewayClient(options);
   const conversationQueues = new Map<string, Promise<void>>();
+  const currentControl = async (conversationId: string) => {
+    const current = await options.database.client.adminRequest.findUnique({
+      where: { id: conversationId },
+      select: { details: true },
+    });
+    const details =
+      current?.details &&
+      typeof current.details === "object" &&
+      !Array.isArray(current.details)
+        ? (current.details as Record<string, unknown>)
+        : {};
+    return {
+      ...(typeof details.chatRevision === "string"
+        ? { chatRevision: details.chatRevision }
+        : {}),
+      ...(details.chatMode !== undefined
+        ? { chatMode: details.chatMode === "manager" ? "manager" : "agent" }
+        : {}),
+      ...(details.managerRequested !== undefined
+        ? { managerRequested: details.managerRequested === true }
+        : {}),
+    };
+  };
   const saveAgentRequest = async (input: {
     conversationId: string;
     currentDetails: unknown;
@@ -527,7 +550,10 @@ export const createAiAgentService = (options: AgentOptions) => {
         requester: name || undefined,
         contact: contact || undefined,
         description,
-        details,
+        details: {
+          ...details,
+          ...(await currentControl(input.conversationId)),
+        },
       },
     });
     if (bookingRequest && name && contact) {
@@ -560,7 +586,9 @@ export const createAiAgentService = (options: AgentOptions) => {
     conversationId: string,
     message: string,
     channel: "site" | "vk" | "max" = "site",
+    isCurrent: () => Promise<boolean> = async () => true,
   ) => {
+    if (!(await isCurrent())) return null;
     await ensureDefaultAgentPlaybook(options.database);
     const setting = await options.database.client.appSetting.findUnique({
       where: { key: settingsKey },
@@ -702,6 +730,7 @@ export const createAiAgentService = (options: AgentOptions) => {
               : !offer.id.startsWith("tl:"),
           )
         : [];
+    if (!(await isCurrent())) return null;
     await options.database.client.adminRequest.update({
       where: { id: conversationId },
       data: {
@@ -709,6 +738,7 @@ export const createAiAgentService = (options: AgentOptions) => {
           ...(requestState?.details && typeof requestState.details === "object"
             ? requestState.details
             : {}),
+          ...(await currentControl(conversationId)),
           bookingProvider: options.travelLine ? "travelline" : "eptera",
           bookingContext: nextBooking,
           availabilityOffers: nextAvailabilityOffers,
@@ -754,6 +784,7 @@ export const createAiAgentService = (options: AgentOptions) => {
       );
     const globalInstructions = [
       settings.globalInstructions.trim() || DEFAULT_AGENT_GLOBAL_INSTRUCTIONS,
+      `Сегодня ${new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date())}. Если год не указан, уточни или выбери ближайшие будущие даты по контексту; не проверяй прошедший январь. Для консультации по проживанию собирай даты заезда и выезда, взрослых, детей и их возраст. Если гость назвал только «2–4», уточни месяц, затем используй подтверждённые параметры для check_availability. Не заменяй проверку цен регистрацией заявки или переводом менеджеру без необходимости.`,
       ...(options.travelLine
         ? [
             "Используется TravelLine. Проверяй наличие инструментом check_availability. Если гость хочет оформить бронь, используй action=create_booking для перехода к форме. Бронь и оплата выполняются гостем в форме TravelLine; не утверждай, что бронь создана. Не собирай для брони ФИО, телефон, email, платежные данные: гость введёт их в форме. При нескольких номерах направляй в форму, не утверждай, что распределение подтверждено. Налоги при заезде сообщай отдельно от стоимости проживания.",
@@ -793,7 +824,7 @@ export const createAiAgentService = (options: AgentOptions) => {
       instructions: globalInstructions,
       input: userInput,
     });
-    if (!content) return null;
+    if (!content || !(await isCurrent())) return null;
     const result = parseAgentCompletion(content);
     if (!result) return null;
     const requestedBooking = bookingSchema.safeParse(result.booking);
@@ -836,6 +867,7 @@ export const createAiAgentService = (options: AgentOptions) => {
       : nextBooking;
     const effectiveBookingContact = nextBookingContact;
     if (hasBookingContactData(effectiveBookingContact) || requestedOfferId) {
+      if (!(await isCurrent())) return null;
       await options.database.client.adminRequest.update({
         where: { id: conversationId },
         data: {
@@ -844,6 +876,7 @@ export const createAiAgentService = (options: AgentOptions) => {
             typeof requestState.details === "object"
               ? requestState.details
               : {}),
+            ...(await currentControl(conversationId)),
             availabilityOffers: epteraEnabled ? availabilityOffers : [],
             bookingContext: bookingState,
             bookingContact: effectiveBookingContact,
@@ -915,6 +948,7 @@ export const createAiAgentService = (options: AgentOptions) => {
         missingContactFields.length > 0
           ? `Чтобы оформить выбранный вариант (${selectedDetails}), пришлите, пожалуйста, одним сообщением: ${formatMissingBookingContactFields(missingContactFields).join(", ")}. Email нужен для чека ЮKassa и входа в личный кабинет. После получения всех данных я покажу итог и попрошу подтвердить бронь.`
           : `Данные для бронирования собраны. Итого: ${selectedDetails}. Подтверждаете создание брони?`;
+      if (!(await isCurrent())) return null;
       await options.database.client.adminRequest.update({
         where: { id: conversationId },
         data: {
@@ -923,6 +957,7 @@ export const createAiAgentService = (options: AgentOptions) => {
             typeof requestState.details === "object"
               ? requestState.details
               : {}),
+            ...(await currentControl(conversationId)),
             availabilityOffers: epteraEnabled ? availabilityOffers : [],
             bookingContext: bookingState,
             bookingContact: effectiveBookingContact,
@@ -1008,12 +1043,14 @@ export const createAiAgentService = (options: AgentOptions) => {
             );
             await wait(500);
           }
+          if (!(await isCurrent())) return null;
           availabilityOffers = resultOffers;
           bookingState = {
             ...searchCriteria,
             lastCheckedDates: `${searchCriteria.checkInDate}/${searchCriteria.checkOutDate}`,
             awaitingNewDates: false,
           };
+          if (!(await isCurrent())) return null;
           await options.database.client.adminRequest.update({
             where: { id: conversationId },
             data: {
@@ -1022,6 +1059,7 @@ export const createAiAgentService = (options: AgentOptions) => {
                 typeof requestState.details === "object"
                   ? requestState.details
                   : {}),
+                ...(await currentControl(conversationId)),
                 availabilityOffers,
                 bookingContext: bookingState,
                 bookingPreparation: null,
@@ -1072,6 +1110,7 @@ export const createAiAgentService = (options: AgentOptions) => {
             ? travelLineBookingUrl(options.travelLineSiteBookingUrl, search)
             : options.travelLine.checkoutUrl(search);
           bookingState = { ...bookingState, ...criteria };
+          if (!(await isCurrent())) return null;
           await options.database.client.adminRequest.update({
             where: { id: conversationId },
             data: {
@@ -1080,6 +1119,7 @@ export const createAiAgentService = (options: AgentOptions) => {
                 typeof requestState.details === "object"
                   ? requestState.details
                   : {}),
+                ...(await currentControl(conversationId)),
                 bookingProvider: "travelline",
                 bookingContext: bookingState,
                 availabilityOffers,
@@ -1191,6 +1231,7 @@ export const createAiAgentService = (options: AgentOptions) => {
             paymentDeadlineMinutes: paymentLink ? 30 : undefined,
           };
           try {
+            if (!(await isCurrent())) return null;
             await options.database.client.adminRequest.update({
               where: { id: conversationId },
               data: {
@@ -1199,6 +1240,7 @@ export const createAiAgentService = (options: AgentOptions) => {
                   typeof requestState.details === "object"
                     ? requestState.details
                     : {}),
+                  ...(await currentControl(conversationId)),
                   availabilityOffers: epteraEnabled ? availabilityOffers : [],
                   bookingContext: bookingState,
                   bookingContact: nextBookingContact,
@@ -1311,6 +1353,7 @@ export const createAiAgentService = (options: AgentOptions) => {
       .replace(/\bEptera(?:\s+Booking\s+API)?\b/giu, "система бронирования")
       .replace(/\bЭптера\b/giu, "система бронирования")
       .trim();
+    if (!(await isCurrent())) return null;
     const answer = guestSafeAnswer;
     await options.chat.publish(conversationId, "agent", answer, bookingUrl);
     return { action: finalAction, answer };
@@ -1319,6 +1362,7 @@ export const createAiAgentService = (options: AgentOptions) => {
     conversationId: string,
     message: string,
     channel: "site" | "vk" | "max" = "site",
+    isCurrent: () => Promise<boolean> = async () => true,
   ) => {
     const previous =
       conversationQueues.get(conversationId) ?? Promise.resolve();
@@ -1330,7 +1374,7 @@ export const createAiAgentService = (options: AgentOptions) => {
     conversationQueues.set(conversationId, queued);
     await previous;
     try {
-      return await replyNow(conversationId, message, channel);
+      return await replyNow(conversationId, message, channel, isCurrent);
     } finally {
       release();
       if (conversationQueues.get(conversationId) === queued)

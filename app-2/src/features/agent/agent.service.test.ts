@@ -363,13 +363,14 @@ const createHarness = (
       conversationId: string,
       message: string,
       channel?: "site" | "vk" | "max",
+      isCurrent?: () => Promise<boolean>,
     ) => {
       conversationMessages.push({
         author: "guest",
         conversationId,
         text: message,
       });
-      return service.reply(conversationId, message, channel);
+      return service.reply(conversationId, message, channel, isCurrent);
     },
   };
   return {
@@ -1090,6 +1091,47 @@ test("TravelLine link handoff recognizes Russian adult counts in an existing con
       harness.prompts.some((prompt) => prompt.includes('"roomCount":2')),
     );
     assert.equal(harness.reservations.length, 0);
+  } finally {
+    globalThis.fetch = harness.originalFetch;
+  }
+});
+
+test("skips a superseded guest turn before querying the model", async () => {
+  const harness = createHarness({ travelLine: true });
+  try {
+    await harness.service.reply(
+      "edited-turn",
+      "Нужен номер",
+      "site",
+      async () => false,
+    );
+    assert.equal(harness.requestBodies.length, 0);
+    assert.equal(harness.published.length, 0);
+    assert.equal(harness.bookingSearches.length, 0);
+  } finally {
+    globalThis.fetch = harness.originalFetch;
+  }
+});
+
+test("does not search or send an obsolete response after a message edit or manager takeover", async () => {
+  const harness = createHarness({ travelLine: true });
+  const modelFetch = globalThis.fetch;
+  let current = true;
+  globalThis.fetch = async (...args) => {
+    const response = await modelFetch(...args);
+    current = false;
+    return response;
+  };
+  try {
+    await harness.service.reply(
+      "edited-in-flight",
+      "Нужен номер",
+      "site",
+      async () => current,
+    );
+    assert.equal(harness.requestBodies.length, 1);
+    assert.equal(harness.bookingSearches.length, 0);
+    assert.equal(harness.published.length, 0);
   } finally {
     globalThis.fetch = harness.originalFetch;
   }
