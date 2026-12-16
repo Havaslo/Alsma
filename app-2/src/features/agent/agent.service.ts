@@ -1381,6 +1381,6 @@ export const createAiAgentService = (options: AgentOptions) => {
         conversationQueues.delete(conversationId);
     }
   };
-  return { reply };
+  return { reply, gatewayStatus: completeWithGateway.status };
 };
 export type AiAgentService = ReturnType<typeof createAiAgentService>;

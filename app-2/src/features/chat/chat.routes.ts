@@ -351,6 +351,14 @@ export const createChatRouter = (
   );
   admin.use(createRequireAdminPermission("requests.access"));
   admin.get(
+    "/agent-status",
+    createRequireAdminPermission("integrations.access"),
+    (_request, response) => {
+      response.setHeader("Cache-Control", "no-store");
+      response.json(agent.gatewayStatus());
+    },
+  );
+  admin.get(
     "/mode",
     validateRequest({ query: conversationSchema }),
     async (_request, response) => {
