@@ -1,6 +1,7 @@
 import type { Logger } from "pino";
 import { z } from "zod";
 
+import { readAiGatewayResponseText } from "../../lib/ai-gateway-response.js";
 import type { Database } from "../../lib/database/database.js";
 import { HttpError } from "../../lib/http/http-error.js";
 import type { ManagedStorage } from "../../lib/storage/managed-storage.js";
@@ -53,18 +54,16 @@ const parseGeneratedTextResponse = (
     typeof payload === "object" && payload
       ? (payload as Record<string, unknown>)
       : null;
-  const choices = Array.isArray(root?.choices) ? root.choices : [];
-  const choice =
-    choices[0] && typeof choices[0] === "object"
-      ? (choices[0] as Record<string, unknown>)
-      : null;
-  const message =
-    typeof choice?.message === "object" && choice.message
-      ? (choice.message as Record<string, unknown>)
-      : null;
-  const content = message?.content;
+  const incomplete = root?.incomplete_details;
   const finishReason =
-    typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
+    incomplete &&
+    typeof incomplete === "object" &&
+    typeof (incomplete as Record<string, unknown>).reason === "string"
+      ? ((incomplete as Record<string, unknown>).reason as string)
+      : typeof root?.status === "string"
+        ? root.status
+        : null;
+  const content = readAiGatewayResponseText(payload);
 
   if (typeof content !== "string") {
     return {
@@ -387,8 +386,8 @@ export const createContentFactoryAiService = (options: {
       const userContent = referencePhoto
         ? [
             {
-              type: "text",
-              text: JSON.stringify({
+              type: "input_text",
+              text: `${JSON.stringify({
                 task: input.prompt,
                 brief: input.brief,
                 selectedChannels: input.selectedChannels,
@@ -399,21 +398,19 @@ export const createContentFactoryAiService = (options: {
                   instruction:
                     "Сверь текст с фактическим содержимым фото; не считай название и теги доказательством скрытых свойств.",
                 },
-              }),
+              })}\n\nВерни ответ только в формате JSON.`,
             },
             {
-              type: "image_url",
-              image_url: {
-                url: `data:${input.referencePhotoContentType};base64,${referencePhoto.toString("base64")}`,
-              },
+              type: "input_image",
+              image_url: `data:${input.referencePhotoContentType};base64,${referencePhoto.toString("base64")}`,
             },
           ]
-        : JSON.stringify({
+        : `${JSON.stringify({
             task: input.prompt,
             brief: input.brief,
             selectedChannels: input.selectedChannels,
             referencePhoto: null,
-          });
+          })}\n\nВерни ответ только в формате JSON.`;
       const retryFormatInstruction =
         "Проверь формат особенно внимательно: верни ровно 3 варианта. У каждого обязательны непустые title, concept, text и adaptations; в adaptations обязательны непустые строки vk, telegram, max, instagram и blog. Верни только JSON без Markdown.";
       let generatedResult: z.infer<typeof generatedTextSchema> | null = null;
@@ -422,22 +419,19 @@ export const createContentFactoryAiService = (options: {
 
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const payload = await requestJson(
-          "/chat/completions",
+          "/responses",
           {
             model: contentFactoryModels.text,
-            max_tokens: attempt === 0 ? 8_000 : 10_000,
-            response_format: { type: "json_object" },
-            temperature: attempt === 0 ? 0.7 : 0.4,
-            messages: [
-              {
-                role: "system",
-                content:
-                  attempt === 0
-                    ? systemPrompt
-                    : `${systemPrompt}\n\n${retryFormatInstruction}`,
-              },
-              { role: "user", content: userContent },
-            ],
+            instructions:
+              attempt === 0
+                ? systemPrompt
+                : `${systemPrompt}\n\n${retryFormatInstruction}`,
+            input: referencePhoto
+              ? [{ role: "user", content: userContent }]
+              : userContent,
+            store: false,
+            max_output_tokens: attempt === 0 ? 12_000 : 16_000,
+            text: { format: { type: "json_object" } },
           },
           "content_factory_text",
         );
@@ -503,48 +497,28 @@ export const createContentFactoryAiService = (options: {
         );
       }
       const payload = await requestJson(
-        "/chat/completions",
+        "/responses",
         {
           model: contentFactoryModels.text,
-          max_tokens: 1_800,
-          response_format: { type: "json_object" },
-          temperature: 0.55,
-          messages: [
-            {
-              role: "system",
-              content: `Ты — редактор контента загородного отеля ALSMA. Подготовь один материал на русском языке для редакторской проверки. Верни только JSON: {"title": string, "text": string}. Соблюдай стиль выбранной площадки. Для блога сайта создай самостоятельную статью ориентиром 400–700 слов: заголовок, короткое вступление, логичные абзацы и подзаголовки обычным текстом без Markdown-разметки. Не выдумывай цены, скидки, сроки, наличие мест, адреса, услуги, ссылки, отзывы и условия. Используй только факты из брифа; если их не хватает, сформулируй нейтрально и не превращай неизвестное в обещание. Текст промта для изображения и рекомендацию исходного фото используй только как визуальные указания, не копируй их как факты в материал. Не заявляй, что материал одобрен или опубликован. Площадка: ${channelGuideline.label}. Редакторский профиль: ${channelGuideline.copy}`,
-            },
-            {
-              role: "user",
-              content: JSON.stringify({
-                type: input.postType,
-                format: input.format,
-                topic: input.topic,
-                audience: input.audience,
-                confirmedFactsAndConditions: input.keyFacts,
-                callToAction: input.callToAction,
-                styleAndRestrictions: input.styleGuidance,
-                imagePrompt: input.imagePrompt,
-                sourceImageRecommendation: input.sourceImageRecommendation,
-              }),
-            },
-          ],
+          instructions: `Ты — редактор контента загородного отеля ALSMA. Подготовь один материал на русском языке для редакторской проверки. Верни только JSON: {"title": string, "text": string}. Соблюдай стиль выбранной площадки. Для блога сайта создай самостоятельную статью ориентиром 400–700 слов: заголовок, короткое вступление, логичные абзацы и подзаголовки обычным текстом без Markdown-разметки. Не выдумывай цены, скидки, сроки, наличие мест, адреса, услуги, ссылки, отзывы и условия. Используй только факты из брифа; если их не хватает, сформулируй нейтрально и не превращай неизвестное в обещание. Текст промта для изображения и рекомендацию исходного фото используй только как визуальные указания, не копируй их как факты в материал. Не заявляй, что материал одобрен или опубликован. Площадка: ${channelGuideline.label}. Редакторский профиль: ${channelGuideline.copy}`,
+          input: `${JSON.stringify({
+            type: input.postType,
+            format: input.format,
+            topic: input.topic,
+            audience: input.audience,
+            confirmedFactsAndConditions: input.keyFacts,
+            callToAction: input.callToAction,
+            styleAndRestrictions: input.styleGuidance,
+            imagePrompt: input.imagePrompt,
+            sourceImageRecommendation: input.sourceImageRecommendation,
+          })}\n\nВерни ответ только в формате JSON.`,
+          store: false,
+          max_output_tokens: 4_000,
+          text: { format: { type: "json_object" } },
         },
         "content_factory_plan_generation",
       );
-      const root =
-        typeof payload === "object" && payload
-          ? (payload as Record<string, unknown>)
-          : null;
-      const choices = Array.isArray(root?.choices) ? root.choices : [];
-      const message =
-        choices[0] && typeof choices[0] === "object"
-          ? (choices[0] as Record<string, unknown>).message
-          : null;
-      const content =
-        typeof message === "object" && message
-          ? (message as Record<string, unknown>).content
-          : null;
+      const content = readAiGatewayResponseText(payload);
       if (typeof content !== "string") {
         throw new HttpError(
           502,

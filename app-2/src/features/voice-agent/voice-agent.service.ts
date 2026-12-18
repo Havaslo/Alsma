@@ -1,3 +1,4 @@
+import { readAiGatewayResponseText } from "../../lib/ai-gateway-response.js";
 import type { Database } from "../../lib/database/database.js";
 import type { EpteraClient } from "../booking/eptera.client.js";
 import { formatEventsContext, listPublishedEvents } from "./events-context.js";
@@ -55,7 +56,7 @@ export const createVoiceAgentService = (
     if (!apiKey || !openaiBaseUrl)
       throw new Error("OpenAI AI Gateway is not configured");
     const response = await fetch(
-      `${openaiBaseUrl.replace(/\/$/u, "")}/chat/completions`,
+      `${openaiBaseUrl.replace(/\/$/u, "")}/responses`,
       {
         method: "POST",
         headers: {
@@ -64,25 +65,20 @@ export const createVoiceAgentService = (
         },
         body: JSON.stringify({
           model: "gpt-6-luna",
-          response_format: json ? { type: "json_object" } : undefined,
-          messages: [
-            {
-              role: "system",
-              content: `${voiceAgentCommunicationInstruction} Отвечай только на основе переданного ниже контекста и не добавляй неподтверждённые факты.`,
-            },
-            { role: "user", content: prompt },
-          ],
+          instructions: `${voiceAgentCommunicationInstruction} Отвечай только на основе переданного ниже контекста и не добавляй неподтверждённые факты.`,
+          input: json
+            ? `${prompt}\n\nВерни ответ только в формате JSON.`
+            : prompt,
+          store: false,
+          ...(json ? { text: { format: { type: "json_object" } } } : {}),
         }),
         signal: AbortSignal.timeout(30_000),
       },
     );
     if (!response.ok)
       throw new Error(`OpenAI request failed with status ${response.status}`);
-    const body = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
     return (
-      body.choices?.[0]?.message?.content?.trim() ??
+      readAiGatewayResponseText(await response.json())?.trim() ??
       "Не удалось получить ответ."
     );
   };

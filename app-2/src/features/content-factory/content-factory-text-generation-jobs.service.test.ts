@@ -12,7 +12,7 @@ const logger = {
 } as unknown as Logger;
 
 const generatedResult = {
-  model: "gpt-4.1-mini",
+  model: "gpt-6-luna",
   variants: Array.from({ length: 3 }, (_, index) => ({
     title: `Вариант ${index + 1}`,
     concept: "Редакторский вариант",

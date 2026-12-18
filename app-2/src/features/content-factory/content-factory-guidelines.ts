@@ -1,6 +1,6 @@
 export const contentFactoryModels = {
-  text: "gpt-4.1-mini",
-  image: "gpt-image-2",
+  text: "gpt-6-luna",
+  image: "gpt-image-2.6-sunburst",
 } as const;
 
 export const contentFactoryChannelGuidelines = [

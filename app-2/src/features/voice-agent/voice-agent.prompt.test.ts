@@ -125,16 +125,21 @@ test("uses GPT-6 Luna for voice-agent text answers", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_input, init) => {
     const body = JSON.parse(String(init?.body)) as {
+      instructions?: string;
       model?: string;
-      messages?: Array<{ content?: string; role?: string }>;
     };
     if (body.model) models.push(body.model);
-    const systemMessage = body.messages?.find(
-      (message) => message.role === "system",
-    );
-    if (systemMessage?.content) systemInstructions.push(systemMessage.content);
+    if (body.instructions) systemInstructions.push(body.instructions);
     return {
-      json: async () => ({ choices: [{ message: { content: "Ответ" } }] }),
+      json: async () => ({
+        output: [
+          {
+            content: [{ text: "Ответ", type: "output_text" }],
+            type: "message",
+          },
+        ],
+        status: "completed",
+      }),
       ok: true,
     } as Response;
   };

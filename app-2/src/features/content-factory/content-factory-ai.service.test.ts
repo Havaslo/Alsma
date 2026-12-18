@@ -33,42 +33,42 @@ const createSolidImage = (width: number, height: number, color: string) => {
   return canvas.toBuffer("image/png");
 };
 
-const createTextResponse = (includeBlog = true) => ({
-  choices: [
+const responseWithText = (content: string) => ({
+  output: [
     {
-      message: {
-        content: JSON.stringify({
-          variants: [1, 2, 3].map((number) => ({
-            adaptations: {
-              instagram: `Instagram ${number}`,
-              max: `MAX ${number}`,
-              telegram: `Telegram ${number}`,
-              vk: `VK ${number}`,
-              ...(includeBlog ? { blog: `Статья для блога ${number}` } : {}),
-            },
-            concept: `Идея ${number}`,
-            text: `Текст ${number}`,
-            title: `Заголовок ${number}`,
-          })),
-        }),
-      },
+      content: [{ text: content, type: "output_text" }],
+      type: "message",
     },
   ],
+  status: "completed",
 });
 
+const createTextResponse = (includeBlog = true) =>
+  responseWithText(
+    JSON.stringify({
+      variants: [1, 2, 3].map((number) => ({
+        adaptations: {
+          instagram: `Instagram ${number}`,
+          max: `MAX ${number}`,
+          telegram: `Telegram ${number}`,
+          vk: `VK ${number}`,
+          ...(includeBlog ? { blog: `Статья для блога ${number}` } : {}),
+        },
+        concept: `Идея ${number}`,
+        text: `Текст ${number}`,
+        title: `Заголовок ${number}`,
+      })),
+    }),
+  );
+
 const createInvalidTextResponse = () => {
-  const response = createTextResponse();
-  const parsed = JSON.parse(response.choices[0]!.message.content) as {
+  const parsed = JSON.parse(
+    createTextResponse().output[0]!.content[0]!.text,
+  ) as {
     variants: Array<{ adaptations: Record<string, string> }>;
   };
   delete parsed.variants[0]?.adaptations.max;
-  return {
-    choices: [
-      {
-        message: { content: JSON.stringify(parsed) },
-      },
-    ],
-  };
+  return responseWithText(JSON.stringify(parsed));
 };
 
 test("generates three structured draft variants through the Gateway", async () => {
@@ -86,12 +86,10 @@ test("generates three structured draft variants through the Gateway", async () =
         "Bearer gateway-test-key",
       );
       requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      const userMessage = (
-        requestBody.messages as Array<Record<string, unknown>>
-      )[1];
-      const content = userMessage?.content as Array<Record<string, unknown>>;
+      const input = requestBody.input as Array<Record<string, unknown>>;
+      const content = input[0]?.content as Array<Record<string, unknown>>;
       assert.match(String(content[0]?.text), /Тёплая вода/u);
-      assert.equal(content[1]?.type, "image_url");
+      assert.equal(content[1]?.type, "input_image");
       return Response.json(createTextResponse());
     },
     logger,
@@ -108,16 +106,15 @@ test("generates three structured draft variants through the Gateway", async () =
     referencePhotoContentType: "image/png",
   });
 
-  assert.equal(requestedUrl, "https://gateway.example/v1/chat/completions");
-  assert.equal(requestBody.model, "gpt-4.1-mini");
+  assert.equal(requestedUrl, "https://gateway.example/v1/responses");
+  assert.equal(requestBody.model, "gpt-6-luna");
   assert.equal(result.variants.length, 3);
   assert.equal(result.variants[0]?.adaptations.max, "MAX 1");
   assert.equal(result.variants[0]?.adaptations.blog, "Статья для блога 1");
-  const messages = requestBody.messages as Array<Record<string, unknown>>;
-  assert.match(String(messages[0]?.content), /2–10/u);
-  const userContent = messages[1]?.content as Array<Record<string, unknown>>;
-  const imageUrl = userContent[1]?.image_url as { url?: unknown };
-  assert.match(String(imageUrl.url), /data:image\/png;base64,/u);
+  assert.match(String(requestBody.instructions), /2–10/u);
+  const userInput = requestBody.input as Array<Record<string, unknown>>;
+  const userContent = userInput[0]?.content as Array<Record<string, unknown>>;
+  assert.match(String(userContent[1]?.image_url), /data:image\/png;base64,/u);
 });
 
 test("falls back to the main text when Gateway omits the new blog field", async () => {
@@ -170,13 +167,10 @@ test("retries one invalid text response with a stricter format and larger output
   });
 
   assert.equal(requestBodies.length, 2);
-  assert.equal(requestBodies[0]?.max_tokens, 8_000);
-  assert.equal(requestBodies[1]?.max_tokens, 10_000);
-  const retryMessages = requestBodies[1]?.messages as Array<
-    Record<string, unknown>
-  >;
+  assert.equal(requestBodies[0]?.max_output_tokens, 12_000);
+  assert.equal(requestBodies[1]?.max_output_tokens, 16_000);
   assert.match(
-    String(retryMessages[0]?.content),
+    String(requestBodies[1]?.instructions),
     /Проверь формат особенно внимательно/u,
   );
   assert.equal(result.variants.length, 3);
@@ -324,7 +318,7 @@ test("generates and stores each requested image for every selected channel forma
     [false, true, true, false, false],
   );
   for (const request of imageRequests) {
-    assert.equal(request.model, "gpt-image-2");
+    assert.equal(request.model, "gpt-image-2.6-sunburst");
     assert.equal(request.quality, "medium");
   }
   const squareRequest = imageRequests[0]!;
@@ -415,7 +409,7 @@ test("generates new images from text without requiring source photos", async () 
   });
 
   assert.equal(requestPath, "https://gateway.example/v1/images/generations");
-  assert.equal(requestBody.model, "gpt-image-2");
+  assert.equal(requestBody.model, "gpt-image-2.6-sunburst");
   assert.equal(requestBody.size, "1024x1024");
   assert.equal(requestBody.n, 1);
   assert.match(String(requestBody.prompt), /Исходные фото не приложены/u);
@@ -461,23 +455,19 @@ test("refines the publication through the Gateway with task, photo, and custom i
     database: {} as Database,
     fetchImplementation: async (_url, init) => {
       requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return Response.json({
-        choices: [
-          {
-            message: {
-              content: JSON.stringify({
-                text: "Новый короткий текст",
-                adaptations: {
-                  vk: "VK-версия",
-                  telegram: "Telegram-версия",
-                  max: "MAX-версия",
-                  instagram: "Instagram-версия",
-                },
-              }),
+      return Response.json(
+        responseWithText(
+          JSON.stringify({
+            text: "Новый короткий текст",
+            adaptations: {
+              vk: "VK-версия",
+              telegram: "Telegram-версия",
+              max: "MAX-версия",
+              instagram: "Instagram-версия",
             },
-          },
-        ],
-      });
+          }),
+        ),
+      );
     },
     logger,
     managedStorage: emptyStorage,
@@ -495,16 +485,16 @@ test("refines the publication through the Gateway with task, photo, and custom i
     sourceTags: ["бассейн", "релакс"],
   });
 
-  assert.equal(result.model, "gpt-4.1-mini");
+  assert.equal(result.model, "gpt-6-luna");
   assert.equal(result.text, "Новый короткий текст");
   assert.equal(result.adaptations.telegram, "Telegram-версия");
   assert.equal(result.adaptations.blog, "Новый короткий текст");
-  const messages = requestBody.messages as Array<Record<string, unknown>>;
-  const content = messages[1]?.content as Array<Record<string, unknown>>;
+  const input = requestBody.input as Array<Record<string, unknown>>;
+  const content = input[0]?.content as Array<Record<string, unknown>>;
   assert.match(String(content[0]?.text), /спокойный призыв к бронированию/u);
   assert.match(String(content[0]?.text), /Исходный текст публикации/u);
-  const imageUrl = content[1]?.image_url as { url?: unknown };
-  assert.match(String(imageUrl.url), /^data:image\/jpeg;base64,/u);
+  assert.equal(content[1]?.type, "input_image");
+  assert.match(String(content[1]?.image_url), /^data:image\/jpeg;base64,/u);
 });
 
 test("rejects a source photo with a mismatched content type before Gateway use", async () => {
