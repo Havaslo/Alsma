@@ -6,6 +6,7 @@ import {
 } from "node:crypto";
 import type { Logger } from "pino";
 
+import { amaziOutboundProxyUrl } from "../../lib/amazi-proxy.js";
 import type { Database } from "../../lib/database/database.js";
 import {
   MetaGraphRequestError,
@@ -136,19 +137,22 @@ export const createInstagramConnectionService = (options: {
   ): Promise<Record<string, unknown>> => {
     if (!configuration.proxyUrl || !configuration.proxyKey)
       throw new Error("Instagram outbound proxy is not configured");
-    const response = await fetchImplementation(configuration.proxyUrl, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${configuration.proxyKey}`,
-        "Content-Type": "application/json",
+    const response = await fetchImplementation(
+      amaziOutboundProxyUrl(configuration.proxyUrl),
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${configuration.proxyKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          url: url.toString(),
+          method: init.method ?? "GET",
+          headers: init.headers ?? {},
+        }),
+        signal: AbortSignal.timeout(30_000),
       },
-      body: JSON.stringify({
-        url: url.toString(),
-        method: init.method ?? "GET",
-        headers: init.headers ?? {},
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    );
     const payload: unknown = await response.json().catch(() => null);
     const data = record(payload);
     const providerError = record(data?.error);

@@ -1,5 +1,7 @@
 import type { Logger } from "pino";
 
+import { amaziOutboundProxyUrl } from "../../lib/amazi-proxy.js";
+
 const apiBaseUrl = "https://api.telegram.org";
 const maxPostLength = 4_096;
 const maxCaptionLength = 1_024;
@@ -87,7 +89,7 @@ export const createTelegramBotClient = (options: {
         const proxyBody = multipartRequest
           ? Buffer.from(await multipartRequest.arrayBuffer()).toString("base64")
           : JSON.stringify(body);
-        response = await fetcher(options.proxyUrl, {
+        response = await fetcher(amaziOutboundProxyUrl(options.proxyUrl), {
           body: JSON.stringify({
             url,
             method: "POST",

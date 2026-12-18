@@ -85,7 +85,7 @@ test("Telegram API requests use the configured outbound proxy", async () => {
   const methods: string[] = [];
   const client = createTelegramBotClient({
     fetch: (async (input: string | URL | Request, init?: RequestInit) => {
-      assert.equal(String(input), "https://proxy.example/request");
+      assert.equal(String(input), "https://proxy.example/v1/outbound-proxy");
       const request = JSON.parse(String(init?.body)) as {
         readonly url: string;
       };
@@ -98,7 +98,7 @@ test("Telegram API requests use the configured outbound proxy", async () => {
     }) as typeof fetch,
     logger: pino({ level: "silent" }),
     proxyKey: "proxy-key",
-    proxyUrl: "https://proxy.example/request",
+    proxyUrl: "https://proxy.example",
     token: "test-token",
   });
 
@@ -131,7 +131,7 @@ test("Telegram media requests preserve multipart boundaries through the proxy", 
     }) as typeof fetch,
     logger: pino({ level: "silent" }),
     proxyKey: "proxy-key",
-    proxyUrl: "https://proxy.example/request",
+    proxyUrl: "https://proxy.example",
     token: "test-token",
   });
 

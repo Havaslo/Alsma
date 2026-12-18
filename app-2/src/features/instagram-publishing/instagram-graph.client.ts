@@ -1,5 +1,7 @@
 import type { Logger } from "pino";
 
+import { amaziOutboundProxyUrl } from "../../lib/amazi-proxy.js";
+
 export class MetaGraphRequestError extends Error {
   constructor(
     readonly httpStatus: number,
@@ -58,20 +60,23 @@ export const createInstagramGraphClient = (options: {
 
     let response: Response;
     if (configuration.proxyUrl && configuration.proxyKey) {
-      response = await fetchImplementation(configuration.proxyUrl, {
-        body: JSON.stringify({
-          url: url.toString(),
-          method: request.method,
-          headers,
-          ...(body ? { body } : {}),
-        }),
-        headers: {
-          Authorization: `Bearer ${configuration.proxyKey}`,
-          "Content-Type": "application/json",
+      response = await fetchImplementation(
+        amaziOutboundProxyUrl(configuration.proxyUrl),
+        {
+          body: JSON.stringify({
+            url: url.toString(),
+            method: request.method,
+            headers,
+            ...(body ? { body } : {}),
+          }),
+          headers: {
+            Authorization: `Bearer ${configuration.proxyKey}`,
+            "Content-Type": "application/json",
+          },
+          method: "POST",
+          signal: AbortSignal.timeout(60_000),
         },
-        method: "POST",
-        signal: AbortSignal.timeout(60_000),
-      });
+      );
     } else {
       response = await fetchImplementation(url, {
         ...(body ? { body } : {}),
