@@ -101,6 +101,7 @@ export type AdminClientDetail = Omit<AdminClient, "bookings"> & {
 };
 export type AdminRequest = {
   readonly agentStopped?: boolean;
+  readonly sourcePage?: string;
   readonly category: string;
   readonly contact: string | null;
   readonly createdAt: string;
@@ -259,11 +260,14 @@ export const loadAdminClient = (recordId: string, signal?: AbortSignal) =>
     signal,
   });
 export const loadAdminRequests = (signal?: AbortSignal) =>
-  apiClient.get<Page<AdminRequest>>("/admin/requests", {
-    headers: headers(),
-    params: { page: 1, pageSize: 100 },
-    signal,
-  });
+  apiClient.get<Page<AdminRequest> & { activeCount?: number }>(
+    "/admin/requests",
+    {
+      headers: headers(),
+      params: { page: 1, pageSize: 100 },
+      signal,
+    },
+  );
 export const loadAdminVoiceCalls = (signal?: AbortSignal) =>
   apiClient.get<Page<AdminVoiceCall>>("/admin/voice-calls", {
     headers: headers(),

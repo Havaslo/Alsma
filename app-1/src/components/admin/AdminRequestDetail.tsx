@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 
 import { RequestChat } from "@/components/admin/RequestChat";
-import { useAdminRequests } from "@/lib/admin/useAdmin";
+import type { AdminRequest } from "@/lib/admin/admin-api";
+import { useAdminRequests, useUpdateAdminRequest } from "@/lib/admin/useAdmin";
 import { cn } from "@/lib/cn";
 import { ROUTES } from "@/route-constants";
 
@@ -12,6 +13,9 @@ const statusLabels = {
   new: "Новое",
   processing: "В работе",
 } as const;
+const statusOptions = (
+  Object.keys(statusLabels) as (keyof typeof statusLabels)[]
+).map((value) => ({ value, label: statusLabels[value] }));
 const normalizeBrandName = (value: string) =>
   value.replace(/ALSMA|Алсма/gi, "АЛСМА");
 
@@ -21,6 +25,7 @@ export const AdminRequestDetail = ({
   readonly requestId: string;
 }) => {
   const requests = useAdminRequests();
+  const updateRequest = useUpdateAdminRequest();
   const request = requests.data?.items.find((item) => item.id === requestId);
 
   if (requests.isLoading)
@@ -90,12 +95,35 @@ export const AdminRequestDetail = ({
           <RequestChat conversationId={request.id} initialMessages={[]} />
         </section>
         <aside className="space-y-5">
+          <section className="rounded-3xl border border-line bg-brand-foreground p-6">
+            <h2 className="mb-4 text-xl font-semibold">Статус обращения</h2>
+            <select
+              aria-label="Изменить статус обращения"
+              className="field-control w-full"
+              value={request.status}
+              disabled={updateRequest.isPending}
+              onChange={(event) => {
+                const status = event.target.value as AdminRequest["status"];
+                if (status !== request.status)
+                  updateRequest.mutate({ recordId: request.id, status });
+              }}
+            >
+              {statusOptions.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </section>
           <DetailsCard
             title="Информация о клиенте"
             values={[
               { label: "Имя", value: request.requester ?? "—" },
               { label: "Контакт", value: request.contact ?? "—" },
               { label: "Категория", value: request.category },
+              ...(request.sourcePage
+                ? [{ label: "Страница сайта", value: request.sourcePage }]
+                : []),
               { label: "Статус", value: statusLabels[request.status] },
               {
                 label: "Создано",

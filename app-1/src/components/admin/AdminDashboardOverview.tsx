@@ -26,9 +26,11 @@ export const AdminDashboardOverview = () => {
       label: "Активные обращения",
       tone: "bg-brand/10 text-brand",
       value: String(
-        requests.data?.items.filter(
-          (item) => item.status === "new" || item.status === "processing",
-        ).length ?? 0,
+        requests.data?.activeCount ??
+          requests.data?.items.filter(
+            (item) => item.status === "new" || item.status === "processing",
+          ).length ??
+          0,
       ),
     },
     {

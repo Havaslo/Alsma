@@ -46,6 +46,27 @@ const callbackRequestOf = (details: unknown) => {
   };
 };
 
+const readSiteChatPage = (value: unknown) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return;
+  const details = value as Record<string, unknown>;
+  if (details.source !== "Сайт" || !Array.isArray(details.legalAcceptances))
+    return;
+  const consent = details.legalAcceptances.find(
+    (item) => item?.action === "site_chat_message_submission",
+  );
+  if (typeof consent?.pageUrl !== "string") return;
+  try {
+    const url = new URL(consent.pageUrl);
+    if (
+      url.protocol === "https:" &&
+      ["alsma.ru", "www.alsma.ru"].includes(url.hostname)
+    )
+      return url.pathname;
+  } catch {
+    return;
+  }
+};
+
 export const createAdminOperationsRepository = (database: Database) => ({
   getAnalytics: async (start: Date, end: Date) => {
     const range = { gte: start, lt: end } as const;
@@ -335,20 +356,24 @@ export const createAdminOperationsRepository = (database: Database) => ({
         { details: { path: ["channelType"], equals: "call" } },
       ],
     };
-    const [items, total, setting] = await database.client.$transaction([
-      database.client.adminRequest.findMany({
-        orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
-        skip,
-        take,
-        where: requestsWhere,
-        include: { _count: { select: { chatMessages: true } } },
-      }),
-      database.client.adminRequest.count({ where: requestsWhere }),
-      database.client.appSetting.findUnique({
-        where: { key: "agent.settings" },
-        select: { value: true },
-      }),
-    ]);
+    const [items, total, activeCount, setting] =
+      await database.client.$transaction([
+        database.client.adminRequest.findMany({
+          orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }],
+          skip,
+          take,
+          where: requestsWhere,
+          include: { _count: { select: { chatMessages: true } } },
+        }),
+        database.client.adminRequest.count({ where: requestsWhere }),
+        database.client.adminRequest.count({
+          where: { ...requestsWhere, status: { in: ["new", "processing"] } },
+        }),
+        database.client.appSetting.findUnique({
+          where: { key: "agent.settings" },
+          select: { value: true },
+        }),
+      ]);
     const settings =
       setting?.value && typeof setting.value === "object"
         ? (setting.value as Record<string, unknown>)
@@ -357,11 +382,13 @@ export const createAdminOperationsRepository = (database: Database) => ({
     return {
       items: items.map((item) => ({
         ...item,
+        sourcePage: readSiteChatPage(item.details),
         agentStopped:
           stopped &&
           (item.details as Record<string, unknown> | null)?.source === "Сайт",
       })),
       total,
+      activeCount,
     };
   },
   listVoiceCalls: async (query: AdminOperationsQuery) => {

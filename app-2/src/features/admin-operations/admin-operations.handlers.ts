@@ -50,9 +50,16 @@ export const createGetClientHandler =
     }
     response.json({ client });
   };
-export const createListRequestsHandler = (
-  repository: AdminOperationsRepository,
-): RequestHandler => listHandler(repository.listRequests);
+export const createListRequestsHandler =
+  (repository: AdminOperationsRepository): RequestHandler =>
+  async (_request, response) => {
+    const query = response.locals.input.query as AdminOperationsQuery;
+    const result = await repository.listRequests(query);
+    response.json({
+      ...createPaginatedResponse(result.items, result.total, query),
+      activeCount: result.activeCount,
+    });
+  };
 export const createListVoiceCallsHandler = (
   repository: AdminOperationsRepository,
 ): RequestHandler => listHandler(repository.listVoiceCalls);
