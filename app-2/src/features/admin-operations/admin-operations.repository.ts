@@ -363,7 +363,14 @@ export const createAdminOperationsRepository = (database: Database) => ({
           skip,
           take,
           where: requestsWhere,
-          include: { _count: { select: { chatMessages: true } } },
+          include: {
+            _count: { select: { chatMessages: true } },
+            chatMessages: {
+              take: 1,
+              orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+              select: { author: true, createdAt: true },
+            },
+          },
         }),
         database.client.adminRequest.count({ where: requestsWhere }),
         database.client.adminRequest.count({
@@ -380,8 +387,9 @@ export const createAdminOperationsRepository = (database: Database) => ({
         : {};
     const stopped = settings.enabled === false || settings.site === false;
     return {
-      items: items.map((item) => ({
+      items: items.map(({ chatMessages: [lastMessage], ...item }) => ({
         ...item,
+        lastMessage: lastMessage ?? null,
         sourcePage: readSiteChatPage(item.details),
         agentStopped:
           stopped &&

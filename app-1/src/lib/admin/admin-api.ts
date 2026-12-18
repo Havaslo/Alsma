@@ -100,6 +100,7 @@ export type AdminClientDetail = Omit<AdminClient, "bookings"> & {
   }>;
 };
 export type AdminRequest = {
+  readonly lastMessage?: { author: string; createdAt: string } | null;
   readonly agentStopped?: boolean;
   readonly sourcePage?: string;
   readonly category: string;

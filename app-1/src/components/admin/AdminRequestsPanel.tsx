@@ -112,9 +112,15 @@ export const AdminRequestsPanel = () => {
   };
   const isNewMessage = (item: AdminRequest) => {
     const lastRead = readAt[item.id] ?? localStorage.getItem(readKey(item.id));
+    if (
+      item.lastMessage === null ||
+      (item.lastMessage && item.lastMessage.author !== "guest")
+    )
+      return false;
+    const messageTime = item.lastMessage?.createdAt ?? item.updatedAt;
     return (
       !lastRead ||
-      new Date(item.updatedAt).getTime() > new Date(lastRead).getTime()
+      new Date(messageTime).getTime() > new Date(lastRead).getTime()
     );
   };
 
