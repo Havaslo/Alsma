@@ -1103,7 +1103,10 @@ export const createAiAgentService = (options: AgentOptions) => {
       (actionOutcome.status === "failed" ||
         (actionOutcome.status === "completed" &&
           actionOutcome.optionsFound === 0 &&
-          (bookingState.roomCount ?? 1) > 1))
+          ((bookingState.roomCount ?? 1) > 1 ||
+            (bookingState.adults ?? 0) +
+              (bookingState.childAges?.length ?? 0) >=
+              6)))
     ) {
       finalAction = "transfer";
     }

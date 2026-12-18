@@ -31,6 +31,8 @@ const createHarness = (
   options: {
     travelLine?: boolean;
     emptyOffersFirst?: boolean;
+    emptyOffers?: boolean;
+    requestedAdults?: number;
     epteraEnabled?: boolean;
     gatewayFailure?: boolean;
     initialDetails?: Record<string, unknown>;
@@ -148,6 +150,7 @@ const createHarness = (
   const booking = {
     offers: async (input: unknown) => {
       bookingSearches.push(input);
+      if (options.emptyOffers) return { offers: [], search: input };
       if (emptyOffersRemaining > 0) {
         emptyOffersRemaining -= 1;
         return { offers: [], search: input };
@@ -262,7 +265,7 @@ const createHarness = (
                 action: "check_availability",
                 answer: "Сейчас проверяю доступность.",
                 booking: {
-                  adults: 1,
+                  adults: options.requestedAdults ?? 1,
                   checkInDate: "2026-10-13",
                   checkOutDate: "2026-10-15",
                   childAges: [],
@@ -592,6 +595,25 @@ test("retries an empty availability response and lets the model describe the res
     assert.equal(harness.bookingSearches.length, 2);
     assert.equal(harness.prompts.length, 2);
     assert.match(harness.published.at(-1)?.text ?? "", /Стандарт/u);
+  } finally {
+    globalThis.fetch = harness.originalFetch;
+  }
+});
+
+test("hands a group availability request to a manager when no options are confirmed", async () => {
+  const harness = createHarness({
+    emptyOffers: true,
+    requestedAdults: 6,
+    travelLine: true,
+  });
+  try {
+    const result = await harness.service.reply(
+      "conversation-group-availability",
+      "Нужен номер для 6 взрослых с 2026-10-13 по 2026-10-15",
+    );
+    assert.equal(harness.bookingSearches.length, 2);
+    assert.equal(result?.action, "transfer");
+    assert.equal(harness.details().agentRequestCreated, true);
   } finally {
     globalThis.fetch = harness.originalFetch;
   }
