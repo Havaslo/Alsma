@@ -81,24 +81,29 @@ export const createContentPlanPublishingService = (options: {
     return [...new Set(candidates)];
   };
 
-  const channelStatus = async () => ({
-    enabled: options.enabled,
-    vk: {
-      configured: Boolean(options.vk.configured && options.vkGroupId),
-    },
-    max: {
-      configured: options.max.configured,
-      targetConfigured: (await maxPublishChatIdCandidates()).length > 0,
-    },
-    telegram: {
-      configured: options.telegram.configured,
-      targetConfigured: Boolean(options.telegramPublishChatId),
-    },
-    instagram: {
-      configured: (await options.instagram.status()).connected,
-    },
-    blog: { configured: true },
-  });
+  const channelStatus = async () => {
+    const instagramStatus = await options.instagram.status();
+    return {
+      enabled: options.enabled,
+      vk: {
+        configured: Boolean(options.vk.configured && options.vkGroupId),
+      },
+      max: {
+        configured: options.max.configured,
+        targetConfigured: (await maxPublishChatIdCandidates()).length > 0,
+      },
+      telegram: {
+        configured: options.telegram.configured,
+        targetConfigured: Boolean(options.telegramPublishChatId),
+      },
+      instagram: {
+        configured: Boolean(
+          instagramStatus.configured && instagramStatus.connected,
+        ),
+      },
+      blog: { configured: true },
+    };
+  };
 
   const verifyTarget = async (channel: string) => {
     const targetChannel = deliveryChannel(channel);

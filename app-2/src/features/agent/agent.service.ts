@@ -1095,6 +1095,18 @@ export const createAiAgentService = (options: AgentOptions) => {
         }
       }
     }
+    if (
+      channel === "site" &&
+      settings.canTransferToEmployee &&
+      settings.canCreateRequest &&
+      actionOutcome?.tool === "check_availability" &&
+      (actionOutcome.status === "failed" ||
+        (actionOutcome.status === "completed" &&
+          actionOutcome.optionsFound === 0 &&
+          (bookingState.roomCount ?? 1) > 1))
+    ) {
+      finalAction = "transfer";
+    }
     if (finalAction === "create_booking" && options.travelLine) {
       const criteria = handoffCriteria ?? bookingFromContext(bookingState);
       finalAction = "answer";
@@ -1284,6 +1296,7 @@ export const createAiAgentService = (options: AgentOptions) => {
       };
     }
     if (finalAction === "transfer" && settings.canTransferToEmployee) {
+      if (!(await isCurrent())) return null;
       if (settings.canCreateRequest)
         await saveAgentRequest({
           conversationId,
