@@ -206,7 +206,11 @@ export const createAdminPushService = (
       configuration.environment,
     );
     for (const event of events) {
-      await sendEvent(event);
+      try {
+        await sendEvent(event);
+      } catch {
+        continue;
+      }
       await repository.markEventDelivered(event.id, configuration.environment);
     }
   };
